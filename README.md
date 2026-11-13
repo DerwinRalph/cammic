@@ -22,6 +22,9 @@ Download both from the repository's Releases page.
 3. First time only: the phone asks whether to allow this PC. Tap **Allow**.
 4. In Discord / OBS / Windows sound settings, choose **CABLE Output** as the microphone.
 
+Minimizing the receiver hides it in the notification area (tray) and it keeps running;
+click the tray icon to bring it back. The X button quits it.
+
 If the PC keeps saying "Searching", type the address shown on the phone ("This phone: …")
 into the receiver's *Phone IP* box and press Set. Guest Wi-Fi networks and "AP isolation"
 on the router block phone-to-PC traffic entirely.
@@ -42,7 +45,7 @@ on the router block phone-to-PC traffic entirely.
   `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir="<any folder on D:>"` first.
 - PC: `pc/Network Mic.bat` runs the receiver from source (needs Python 3; it creates `pc/.venv` on first run).
   To rebuild the exe, from `pc/`:
-  `.venv\Scripts\python -m PyInstaller --onefile --windowed --name NetworkMic --icon "%CD%\icon.ico" --distpath .. --workpath build --specpath build network_mic.py`
+  `.venv\Scripts\python -m PyInstaller --onefile --windowed --name NetworkMic --icon "%CD%\icon.ico" --add-data "%CD%\icon.ico;." --hidden-import pystray._win32 --distpath .. --workpath build --specpath build network_mic.py`
 
 ## How it works
 

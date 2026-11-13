@@ -316,11 +316,11 @@ def run_gui():
 
     root = tk.Tk()
     root.title("Network Mic")
+    # The exe unpacks icon.ico next to the code; from source it sits beside this file.
+    import sys
+    icon_path = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "icon.ico")
     try:
-        # The exe unpacks icon.ico next to the code; from source it sits beside this file.
-        import sys
-        base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-        root.iconbitmap(os.path.join(base, "icon.ico"))
+        root.iconbitmap(icon_path)
     except Exception:
         pass
     root.resizable(False, False)
@@ -438,16 +438,49 @@ def run_gui():
         shown[0] = max(frac, shown[0] - 0.04)
         meter.coords(bar, 0, 0, 400 * shown[0], 14)
         meter.itemconfigure(bar, fill="#e5484d" if level > 0.98 else "#3ddc84")
+        if tray is not None and tray.title != "Network Mic — " + text:
+            tray.title = ("Network Mic — " + text)[:120]
         if state in ("ok", "muted"):
             stats_var.set(f"buffered {rx.buffered_ms()} ms · lost packets {rx.lost}")
         else:
             stats_var.set("")
         root.after(50, poll)
 
+    # Minimizing hides the window to the notification area and keeps streaming;
+    # the X button quits. Tray callbacks run on another thread, so they hand
+    # the work to Tk's thread with root.after.
+    tray = None
+
+    def show_window():
+        root.deiconify()
+        root.lift()
+        root.focus_force()
+
     def on_close():
         save_config(cfg)
         rx.stop()
+        if tray is not None:
+            tray.stop()
         root.destroy()
+
+    try:
+        import pystray
+        from PIL import Image
+        tray = pystray.Icon(
+            "NetworkMic", Image.open(icon_path), "Network Mic",
+            pystray.Menu(
+                pystray.MenuItem("Show", lambda: root.after(0, show_window), default=True),
+                pystray.MenuItem("Quit", lambda: root.after(0, on_close)),
+            ))
+        tray.run_detached()
+
+        def on_unmap(event):
+            if event.widget is root and root.state() == "iconic":
+                root.withdraw()
+
+        root.bind("<Unmap>", on_unmap)
+    except Exception:
+        tray = None                    # no tray support: minimize behaves normally
 
     root.protocol("WM_DELETE_WINDOW", on_close)
     refresh(rescan=False)

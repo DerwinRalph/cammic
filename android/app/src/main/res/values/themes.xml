@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.NetworkMic" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+    <color name="launcher_bg">#1B5E20</color>
+</resources>

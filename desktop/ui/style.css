@@ -1,0 +1,208 @@
+/* Windows 11 (Fluent) look: Segoe UI Variable, Segoe Fluent Icons, Settings-style rows.
+   Colours follow Windows' light or dark choice. */
+:root {
+  color-scheme: light dark;
+  --bg: #f3f3f3;
+  --nav-hover: rgba(0, 0, 0, 0.037);
+  --nav-selected: rgba(0, 0, 0, 0.056);
+  --card: rgba(255, 255, 255, 0.7);
+  --card-stroke: rgba(0, 0, 0, 0.0578);
+  --text: #1b1b1b;
+  --text-2: #5d5d5d;
+  --accent: #005fb8;
+  --accent-hover: #196ebf;
+  --on-accent: #ffffff;
+  --control: rgba(255, 255, 255, 0.7);
+  --control-hover: rgba(249, 249, 249, 0.5);
+  --control-stroke: rgba(0, 0, 0, 0.0578);
+  --control-stroke-bottom: rgba(0, 0, 0, 0.1622);
+  --track: rgba(0, 0, 0, 0.4458);
+  --meter-off: rgba(0, 0, 0, 0.08);
+  --preview: #2b2b2b;
+  --ok: #0f7b0f;
+  --warn: #9d5d00;
+  --bad: #c42b1c;
+  --smoke: rgba(0, 0, 0, 0.3);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #202020;
+    --nav-hover: rgba(255, 255, 255, 0.0605);
+    --nav-selected: rgba(255, 255, 255, 0.0837);
+    --card: rgba(255, 255, 255, 0.0512);
+    --card-stroke: rgba(0, 0, 0, 0.1);
+    --text: #ffffff;
+    --text-2: rgba(255, 255, 255, 0.786);
+    --accent: #60cdff;
+    --accent-hover: #5bb9e6;
+    --on-accent: #000000;
+    --control: rgba(255, 255, 255, 0.0605);
+    --control-hover: rgba(255, 255, 255, 0.0837);
+    --control-stroke: rgba(255, 255, 255, 0.0698);
+    --control-stroke-bottom: rgba(255, 255, 255, 0.0698);
+    --track: rgba(255, 255, 255, 0.5442);
+    --meter-off: rgba(255, 255, 255, 0.08);
+    --preview: #141414;
+    --ok: #6ccb5f;
+    --warn: #fce100;
+    --bad: #ff99a4;
+    --smoke: rgba(0, 0, 0, 0.45);
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/20px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); }
+.hidden { display: none !important; }
+.glyph { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 16px; line-height: 1; font-style: normal; }
+
+.app { display: flex; height: 100%; }
+
+/* navigation */
+.nav { width: 280px; flex-shrink: 0; padding: 12px 8px 16px; display: flex; flex-direction: column; gap: 3px; }
+.device { display: flex; align-items: center; gap: 12px; padding: 8px 12px 20px; }
+.device-icon { width: 48px; height: 48px; border-radius: 50%; background: var(--nav-selected); display: flex; align-items: center; justify-content: center; }
+.device-icon .glyph { font-size: 22px; }
+.device-name { font-weight: 600; font-size: 15px; }
+.device-sub { font-size: 12px; color: var(--text-2); }
+.nav-item {
+  position: relative; display: flex; align-items: center; gap: 16px; height: 36px; padding: 0 16px;
+  border: 0; border-radius: 4px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: default;
+}
+.nav-item:hover { background: var(--nav-hover); }
+.nav-item.selected { background: var(--nav-selected); }
+.nav-item.selected::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 2px; background: var(--accent); }
+.nav-item:focus-visible, .btn:focus-visible, .combo:focus-visible, .text:focus-visible, .toggle:focus-visible, .slider:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+
+/* content */
+.content { flex-grow: 1; min-width: 0; overflow-y: auto; padding: 8px 40px 32px 16px; }
+h1 { font: 600 28px/36px "Segoe UI Variable Display", "Segoe UI", sans-serif; margin: 14px 0 26px; }
+h2 { font-size: 14px; font-weight: 600; margin: 24px 0 8px; }
+.hint { font-size: 12px; line-height: 16px; color: var(--text-2); }
+.footnote { color: var(--text-2); font-size: 12px; margin: 14px 2px; user-select: text; }
+
+.card, .row { background: var(--card); border: 1px solid var(--card-stroke); border-radius: 4px; }
+.row { display: flex; align-items: center; gap: 16px; min-height: 68px; padding: 12px 18px; margin-bottom: 3px; }
+.row-icon { font-size: 20px; width: 20px; flex-shrink: 0; }
+.row-text { flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.row-text label { cursor: default; }
+.value { color: var(--text-2); min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* home */
+.hero { display: flex; gap: 28px; align-items: stretch; flex-wrap: wrap; margin-bottom: 8px; }
+.preview {
+  width: min(480px, 100%); aspect-ratio: 16 / 9; border-radius: 8px; background: var(--preview); color: #9a9a9a;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 12px; overflow: hidden;
+}
+.preview { position: relative; }
+.preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.preview-glyph { font-size: 28px; }
+.preview-badge { position: absolute; left: 10px; bottom: 10px; padding: 2px 8px; border-radius: 4px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 12px; }
+.hero-side { flex: 1 1 260px; display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.state-line { display: flex; align-items: center; gap: 10px; font: 600 20px/28px "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-2); flex-shrink: 0; }
+.dot.ok { background: var(--ok); }
+.dot.muted { background: var(--warn); }
+.dot.bad { background: var(--bad); }
+.dot.pair { background: var(--accent); }
+.hero-detail { color: var(--text-2); white-space: pre-line; min-height: 40px; }
+.hero-buttons { display: flex; gap: 8px; margin-top: 8px; }
+
+/* meter */
+.meter { height: 4px; border-radius: 2px; background: var(--meter-off); overflow: hidden; max-width: 320px; }
+.meter.big { height: 6px; max-width: none; border-radius: 3px; }
+.meter-fill { height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width 60ms linear; }
+.meter-fill.clip { background: var(--bad); }
+.level-card { padding: 16px 18px; margin-bottom: 3px; display: flex; flex-direction: column; gap: 10px; }
+.level-head { display: flex; justify-content: space-between; }
+
+/* controls */
+.btn {
+  height: 32px; padding: 0 16px; border-radius: 4px; font: inherit; color: var(--text); cursor: default; white-space: nowrap;
+  background: var(--control); border: 1px solid var(--control-stroke); border-bottom-color: var(--control-stroke-bottom);
+}
+.btn:hover { background: var(--control-hover); }
+.btn.accent { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.btn.accent:hover { background: var(--accent-hover); }
+.combo, .text {
+  height: 32px; min-width: 260px; max-width: 340px; padding: 0 10px; border-radius: 4px; font: inherit; color: var(--text);
+  background: var(--control); border: 1px solid var(--control-stroke); border-bottom-color: var(--control-stroke-bottom);
+}
+.text { min-width: 180px; user-select: text; }
+.text:focus { border-bottom: 2px solid var(--accent); }
+.combo option { background: var(--bg); color: var(--text); }
+
+.toggle {
+  appearance: none; width: 40px; height: 20px; border-radius: 10px; margin: 0; flex-shrink: 0; position: relative; cursor: default;
+  border: 1px solid var(--track); background: transparent; transition: background 120ms;
+}
+.toggle::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-2); transition: left 120ms, background 120ms;
+}
+.toggle:checked { background: var(--accent); border-color: var(--accent); }
+.toggle:checked::after { left: 23px; background: var(--on-accent); }
+.toggle-label { color: var(--text); min-width: 24px; text-align: right; }
+
+.slider { appearance: none; width: 200px; height: 20px; background: transparent; flex-shrink: 0; }
+.slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--track) var(--fill, 0%)); }
+.slider::-webkit-slider-thumb {
+  appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%;
+  background: var(--accent); border: 5px solid var(--bg); box-shadow: 0 0 0 1px var(--control-stroke-bottom);
+}
+
+/* quick settings on Home */
+.quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; }
+
+/* mute */
+.mute-btn { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; }
+.mute-btn .glyph { font-size: 14px; }
+.mute-btn.muted { background: var(--bad); color: #fff; border-color: transparent; }
+.mute-btn.muted:hover { filter: brightness(1.08); background: var(--bad); }
+
+/* right-click menu on the preview (Fluent flyout) */
+.menu { position: fixed; z-index: 10; min-width: 200px; padding: 4px; border-radius: 8px; background: var(--bg);
+  border: 1px solid var(--control-stroke-bottom); box-shadow: 0 8px 16px rgba(0, 0, 0, 0.14); }
+.menu-item { display: flex; align-items: center; gap: 12px; width: 100%; height: 32px; padding: 0 12px; border: 0; border-radius: 4px;
+  background: transparent; color: var(--text); font: inherit; text-align: left; cursor: default; }
+.menu-item:hover { background: var(--nav-hover); }
+.menu-item .glyph { font-size: 14px; }
+.quick-item { display: flex; align-items: center; gap: 12px; padding: 14px 18px; background: var(--card); border: 1px solid var(--card-stroke); border-radius: 4px; cursor: default; }
+.quick-item span:nth-child(2) { flex-grow: 1; }
+.quick-item .glyph { font-size: 18px; }
+
+/* lens buttons */
+.segmented { display: flex; gap: 4px; flex-wrap: wrap; }
+.segmented .btn.selected { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.combo.short { min-width: 160px; }
+.slider:disabled { opacity: 0.4; }
+.preview.wide { width: min(640px, 100%); margin-bottom: 8px; }
+.preview.wide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+[data-needs-phone].off { opacity: 0.45; pointer-events: none; }
+
+/* phone page */
+.stat-value { font-variant-numeric: tabular-nums; color: var(--text); text-align: right; }
+
+/* pairing dialog */
+.dialog-backdrop { position: fixed; inset: 0; background: var(--smoke); display: flex; align-items: center; justify-content: center; }
+.dialog { width: 420px; border-radius: 8px; background: var(--bg); border: 1px solid var(--card-stroke); box-shadow: 0 32px 64px rgba(0, 0, 0, 0.28); overflow: hidden; }
+.dialog-body { padding: 24px; }
+.dialog-body h3 { margin: 0 0 4px; font: 600 20px/28px "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+.code { font: 600 40px/52px "Segoe UI Variable Display", "Segoe UI", sans-serif; letter-spacing: 0.06em; margin: 16px 0; font-variant-numeric: tabular-nums; user-select: text; }
+.dialog-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 24px; background: var(--card); border-top: 1px solid var(--card-stroke); }
+
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); padding: 10px 16px; border-radius: 6px; background: var(--bg); border: 1px solid var(--control-stroke-bottom); box-shadow: 0 8px 16px rgba(0, 0, 0, 0.14); }
+
+@media (max-width: 760px) {
+  .nav { width: 64px; }
+  .device-text, .nav-item { font-size: 0; }
+  .nav-item .glyph { font-size: 16px; }
+  .row { flex-wrap: wrap; }
+}

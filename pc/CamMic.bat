@@ -1,5 +1,5 @@
 @echo off
-rem Starts the Network Mic receiver without a console window.
+rem Starts the CamMic receiver without a console window.
 cd /d "%~dp0"
 if not exist ".venv\Scripts\pythonw.exe" (
     echo Setting up for the first run...

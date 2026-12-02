@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CamMic</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <nav class="nav" aria-label="Sections">
+    <div class="device">
+      <div class="device-icon" aria-hidden="true"><span class="glyph">&#xE8EA;</span></div>
+      <div class="device-text">
+        <div class="device-name" id="nav-name">CamMic</div>
+        <div class="device-sub" id="nav-sub">Looking for your phone…</div>
+      </div>
+    </div>
+    <button class="nav-item selected" data-page="home"><span class="glyph" aria-hidden="true">&#xE80F;</span>Home</button>
+    <button class="nav-item" data-page="mic"><span class="glyph" aria-hidden="true">&#xE720;</span>Microphone</button>
+    <button class="nav-item" data-page="camera"><span class="glyph" aria-hidden="true">&#xE714;</span>Camera</button>
+    <button class="nav-item" data-page="phone"><span class="glyph" aria-hidden="true">&#xE8EA;</span>Phone</button>
+    <button class="nav-item" data-page="connection"><span class="glyph" aria-hidden="true">&#xE71B;</span>Connection</button>
+  </nav>
+
+  <main class="content">
+    <!-- Home -->
+    <section class="page" id="page-home">
+      <h1>Home</h1>
+      <div class="hero">
+        <div class="preview" id="preview">
+          <img id="preview-img" alt="Camera preview" class="hidden">
+          <span class="glyph preview-glyph" id="preview-glyph" aria-hidden="true">&#xE714;</span>
+          <span id="preview-text">No camera picture yet</span>
+          <span class="preview-badge hidden" id="preview-badge"></span>
+        </div>
+        <div class="hero-side">
+          <div class="state-line"><span class="dot" id="dot"></span><span id="state-text">Looking for your phone…</span></div>
+          <div class="hero-detail" id="hero-detail"></div>
+          <div class="meter" aria-label="Microphone level"><div class="meter-fill" id="meter-home"></div></div>
+          <div class="hero-buttons">
+            <button class="btn accent hidden" id="pair-btn">Pair</button>
+            <button class="btn" id="link-btn">Disconnect</button>
+          </div>
+          <button class="btn mute-btn hidden" id="mute-btn"><span class="glyph" aria-hidden="true">&#xE720;</span><span class="mute-text">Mute</span></button>
+        </div>
+      </div>
+
+      <h2>Quick settings</h2>
+      <div class="quick" data-needs-phone>
+        <label class="quick-item"><span class="glyph" aria-hidden="true">&#xE720;</span><span>Microphone</span><input type="checkbox" class="toggle" data-remote="mic.enabled" role="switch"></label>
+        <label class="quick-item"><span class="glyph" aria-hidden="true">&#xE714;</span><span>Camera</span><input type="checkbox" class="toggle" data-remote="cam.enabled" role="switch"></label>
+      </div>
+
+      <h2>Microphone</h2>
+      <div class="row">
+        <span class="glyph row-icon" aria-hidden="true">&#xE7F5;</span>
+        <div class="row-text">
+          <label for="device-home">Send the phone's mic to</label>
+          <div class="hint" id="device-hint-home">Then choose CABLE Output as the microphone in other apps</div>
+        </div>
+        <select class="combo device-select" id="device-home"></select>
+      </div>
+      <h2>Camera</h2>
+      <div class="row">
+        <span class="glyph row-icon" aria-hidden="true">&#xE714;</span>
+        <div class="row-text">
+          <label for="webcam-home">Show as a webcam in Windows</label>
+          <div class="hint webcam-hint">Appears as CamMic (Windows Virtual Camera) in Meet, Zoom and OBS</div>
+        </div>
+        <button class="btn accent hidden webcam-install">Install driver</button>
+        <span class="toggle-label" id="webcam-home-label">On</span>
+        <input type="checkbox" class="toggle webcam-toggle" id="webcam-home" role="switch">
+      </div>
+    </section>
+
+    <!-- Microphone -->
+    <section class="page hidden" id="page-mic">
+      <h1>Microphone</h1>
+      <div class="card level-card">
+        <div class="level-head"><span>Level</span><span class="hint" id="mic-state">—</span></div>
+        <div class="meter big" aria-label="Microphone level"><div class="meter-fill" id="meter-mic"></div></div>
+      </div>
+      <h2>On the phone</h2>
+      <div data-needs-phone>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE720;</span>
+          <div class="row-text"><label for="r-mic-enabled">Use the microphone</label></div>
+          <input type="checkbox" class="toggle" id="r-mic-enabled" data-remote="mic.enabled" role="switch">
+        </div>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE74F;</span>
+          <div class="row-text"><div>Mute</div><div class="hint">Nothing leaves the phone while muted</div></div>
+          <button class="btn mute-btn" id="mute-btn-2"><span class="glyph" aria-hidden="true">&#xE720;</span><span class="mute-text">Mute</span></button>
+        </div>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE9E9;</span>
+          <div class="row-text"><label for="r-mic-processing">Sound processing</label><div class="hint" id="processing-hint"></div></div>
+          <select class="combo" id="r-mic-processing" data-remote="mic.processing"></select>
+        </div>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE9F5;</span>
+          <div class="row-text"><label for="r-mic-auto">Automatic level</label><div class="hint">Keeps your voice at a steady volume without turning up the room</div></div>
+          <input type="checkbox" class="toggle" id="r-mic-auto" data-remote="mic.auto_level" role="switch">
+        </div>
+        <div class="row" id="gain-row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE767;</span>
+          <div class="row-text"><label for="r-mic-gain">Sensitivity</label><div class="hint">Extra loudness on top of the phone's own level</div></div>
+          <span class="value" id="gain-value">0 dB</span>
+          <input type="range" class="slider" id="r-mic-gain" data-remote="mic.gain_db" min="-20" max="30" step="1">
+        </div>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE8EA;</span>
+          <div class="row-text"><label for="r-mic-mic">Which microphone</label></div>
+          <select class="combo" id="r-mic-mic" data-remote="mic.mic"></select>
+        </div>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE717;</span>
+          <div class="row-text"><label for="r-mic-call">Call mode</label><div class="hint">Lets One UI offer its Mic mode, but turns other apps' sound down on the phone</div></div>
+          <input type="checkbox" class="toggle" id="r-mic-call" data-remote="mic.call_mode" role="switch">
+        </div>
+      </div>
+      <p class="footnote phone-needed">Connect your phone to change its microphone settings here.</p>
+
+      <h2>On this PC</h2>
+      <div class="row">
+        <span class="glyph row-icon" aria-hidden="true">&#xE7F5;</span>
+        <div class="row-text">
+          <label for="device-mic">Output device</label>
+          <div class="hint" id="device-hint-mic">Pick a virtual cable to use the phone as a microphone</div>
+        </div>
+        <select class="combo device-select" id="device-mic"></select>
+        <button class="btn" id="rescan">Rescan</button>
+      </div>
+      <div class="row">
+        <span class="glyph row-icon" aria-hidden="true">&#xE701;</span>
+        <div class="row-text">
+          <label for="buffer">Wi-Fi buffer</label>
+          <div class="hint">Sound held back to ride out Wi-Fi hiccups. Raise it if the sound crackles; lower it for less delay.</div>
+        </div>
+        <span class="value" id="buffer-value">40 ms</span>
+        <input type="range" class="slider" id="buffer" min="20" max="200" step="10">
+      </div>
+      <div class="row">
+        <span class="glyph row-icon" aria-hidden="true">&#xE916;</span>
+        <div class="row-text">
+          <label for="sync">Lip sync</label>
+          <div class="hint">Delays your voice so it lines up with your lips on camera. Not needed without the camera.</div>
+        </div>
+        <span class="value" id="sync-value">0 ms</span>
+        <input type="range" class="slider" id="sync" min="0" max="400" step="10">
+      </div>
+      <div class="row">
+        <span class="glyph row-icon" aria-hidden="true">&#xE7C8;</span>
+        <div class="row-text">
+          <div>Record a sample</div>
+          <div class="hint" id="sample-hint">Saves 15 seconds of exactly what arrives from the phone, as a WAV file in Documents\CamMic samples</div>
+        </div>
+        <button class="btn" id="sample-open">Open folder</button>
+        <button class="btn accent" id="sample-btn">Record 15 s</button>
+      </div>
+      <p class="footnote" id="cable-note">No virtual cable found. Install the free <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-CABLE</a>, then press Rescan.</p>
+    </section>
+
+    <!-- Camera -->
+    <section class="page hidden" id="page-camera">
+      <h1>Camera</h1>
+      <div class="preview wide" id="preview-cam">
+        <img id="preview-cam-img" alt="Camera preview" class="hidden">
+        <span id="preview-cam-text">No camera picture yet</span>
+      </div>
+      <h2>On the phone</h2>
+      <div data-needs-phone>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE714;</span>
+          <div class="row-text"><label for="r-cam-enabled">Use the camera</label><div class="hint" id="cam-error"></div></div>
+          <input type="checkbox" class="toggle" id="r-cam-enabled" data-remote="cam.enabled" role="switch">
+        </div>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE722;</span>
+          <div class="row-text"><div>Lens</div></div>
+          <div class="segmented" id="lens-buttons"></div>
+        </div>
+        <div class="row" id="zoom-row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE71E;</span>
+          <div class="row-text"><label for="r-cam-zoom">Zoom</label></div>
+          <span class="value" id="zoom-value">1.0x</span>
+          <input type="range" class="slider" id="r-cam-zoom" min="0" max="1000" step="1">
+        </div>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE740;</span>
+          <div class="row-text"><label for="r-cam-height">Resolution</label></div>
+          <select class="combo short" id="r-cam-height" data-remote="cam.height" data-number></select>
+        </div>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE916;</span>
+          <div class="row-text"><label for="r-cam-fps">Frame rate</label></div>
+          <select class="combo short" id="r-cam-fps" data-remote="cam.fps" data-number></select>
+        </div>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE9D9;</span>
+          <div class="row-text"><label for="r-cam-bitrate">Bitrate</label><div class="hint">Auto lowers it when the Wi-Fi struggles</div></div>
+          <select class="combo short" id="r-cam-bitrate" data-remote="cam.bitrate" data-number></select>
+        </div>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE8F1;</span>
+          <div class="row-text"><label for="r-cam-hevc">Format</label><div class="hint">HEVC looks better at the same bitrate; H.264 works everywhere</div></div>
+          <select class="combo short" id="r-cam-hevc" data-remote="cam.hevc" data-bool>
+            <option value="false">H.264</option><option value="true">HEVC</option>
+          </select>
+        </div>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE793;</span>
+          <div class="row-text"><label for="r-cam-low">Low light boost</label><div class="hint">In the dark the frame rate may drop so the picture stays clean instead of grainy</div></div>
+          <input type="checkbox" class="toggle" id="r-cam-low" data-remote="cam.low_light" role="switch">
+        </div>
+        <div class="row" id="torch-row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE754;</span>
+          <div class="row-text"><label for="r-cam-torch">Torch</label></div>
+          <input type="checkbox" class="toggle" id="r-cam-torch" data-remote="cam.torch" role="switch">
+        </div>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE72E;</span>
+          <div class="row-text"><label for="r-cam-focus">Lock focus</label></div>
+          <input type="checkbox" class="toggle" id="r-cam-focus" data-remote="cam.focus_lock" role="switch">
+        </div>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE706;</span>
+          <div class="row-text"><label for="r-cam-exposure">Lock exposure</label></div>
+          <input type="checkbox" class="toggle" id="r-cam-exposure" data-remote="cam.exposure_lock" role="switch">
+        </div>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE8AB;</span>
+          <div class="row-text"><label for="r-cam-mirror">Mirror</label></div>
+          <input type="checkbox" class="toggle" id="r-cam-mirror" data-remote="cam.mirror" role="switch">
+        </div>
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE7AD;</span>
+          <div class="row-text"><label for="r-cam-rotate">Rotation</label></div>
+          <select class="combo short" id="r-cam-rotate" data-remote="cam.rotate" data-number>
+            <option value="-1">Automatic</option><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option>
+          </select>
+        </div>
+      </div>
+      <p class="footnote phone-needed">Connect your phone to change its camera settings here.</p>
+
+      <h2>On this PC</h2>
+      <div class="row">
+        <span class="glyph row-icon" aria-hidden="true">&#xE714;</span>
+        <div class="row-text">
+          <label for="webcam-cam">Show as a webcam in Windows</label>
+          <div class="hint webcam-hint">Any resolution from the phone is sent to other programs as 1080p</div>
+        </div>
+        <button class="btn accent hidden webcam-install">Install driver</button>
+        <span class="toggle-label" id="webcam-cam-label">On</span>
+        <input type="checkbox" class="toggle webcam-toggle" id="webcam-cam" role="switch">
+      </div>
+      <div class="row">
+        <span class="glyph row-icon" aria-hidden="true">&#xE895;</span>
+        <div class="row-text">
+          <div>Webcam driver</div>
+          <div class="hint" id="driver-state">Installed</div>
+        </div>
+        <button class="btn" id="reinstall">Reinstall</button>
+      </div>
+      <div class="row">
+        <span class="glyph row-icon" aria-hidden="true">&#xE9D9;</span>
+        <div class="row-text">
+          <div>Video</div>
+          <div class="hint" id="video-line">No video</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Phone -->
+    <section class="page hidden" id="page-phone">
+      <h1>Phone</h1>
+      <div id="phone-rows"></div>
+      <p class="footnote hidden" id="phone-empty">Connect your phone to see its battery, temperature and Wi-Fi.</p>
+    </section>
+
+    <!-- Connection -->
+    <section class="page hidden" id="page-connection">
+      <h1>Connection</h1>
+      <div class="row">
+        <span class="glyph row-icon" aria-hidden="true">&#xE71B;</span>
+        <div class="row-text">
+          <div id="conn-title">Not connected</div>
+          <div class="hint" id="conn-hint">Open CamMic on the phone and press Start. Both need the same Wi-Fi.</div>
+        </div>
+        <button class="btn accent hidden" id="pair-btn-2">Pair</button>
+        <button class="btn" id="link-btn-2">Disconnect</button>
+      </div>
+      <div class="row">
+        <span class="glyph row-icon" aria-hidden="true">&#xE774;</span>
+        <div class="row-text">
+          <label for="ip">Phone IP address</label>
+          <div class="hint">Leave empty to find the phone automatically</div>
+        </div>
+        <input class="text" id="ip" placeholder="Automatic" spellcheck="false">
+        <button class="btn" id="ip-set">Set</button>
+      </div>
+      <div class="row">
+        <span class="glyph row-icon" aria-hidden="true">&#xE72E;</span>
+        <div class="row-text">
+          <div>Paired phones</div>
+          <div class="hint" id="paired-list">None</div>
+        </div>
+        <button class="btn" id="forget">Forget all</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="dialog-backdrop hidden" id="pair-dialog" role="dialog" aria-modal="true" aria-labelledby="pair-title">
+  <div class="dialog">
+    <div class="dialog-body">
+      <h3 id="pair-title">Pair with this phone?</h3>
+      <p class="hint" id="pair-name"></p>
+      <div class="code" id="pair-code">000 000</div>
+      <p>Press <b>Pair</b> only if the phone shows the same code, then tap <b>Codes match</b> on the phone.</p>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn accent" id="pair-yes">Pair</button>
+      <button class="btn" id="pair-no">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="menu hidden" id="preview-menu" role="menu">
+  <button class="menu-item" role="menuitem" id="snap-save"><span class="glyph" aria-hidden="true">&#xE74E;</span>Save snapshot</button>
+  <button class="menu-item" role="menuitem" id="snap-copy"><span class="glyph" aria-hidden="true">&#xE8C8;</span>Copy snapshot</button>
+</div>
+
+<div class="toast hidden" id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

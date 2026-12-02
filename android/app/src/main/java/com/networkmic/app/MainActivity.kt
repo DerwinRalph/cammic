@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 
 package com.networkmic.app
 
@@ -11,6 +11,7 @@ import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -21,6 +22,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,10 +46,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -56,8 +61,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +81,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Mic.init(this)
+        Cam.init(this)
         enableEdgeToEdge()
         setContent {
             val context = LocalContext.current
@@ -81,6 +89,13 @@ class MainActivity : ComponentActivity() {
             else dynamicLightColorScheme(context)
             MaterialTheme(colorScheme = colors) { App() }
         }
+    }
+
+    /** -1 returns to the system's own brightness. */
+    fun setBrightness(value: Float) {
+        window.attributes = window.attributes.apply { screenBrightness = value }
+        val keepOn = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (value >= 0) window.addFlags(keepOn) else window.clearFlags(keepOn)
     }
 }
 
@@ -98,13 +113,23 @@ private fun App() {
     val pc by Mic.connectedPc.collectAsState()
     val pending by Mic.pending.collectAsState()
     val error by Mic.error.collectAsState()
+    val micOn by Mic.enabled.collectAsState()
+    val camOn by Cam.enabled.collectAsState()
     var permissionDenied by remember { mutableStateOf(false) }
+    var dimmed by remember { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+
+    fun has(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) Cam.enabled.value = true
+        else Cam.error.value = "Camera permission is needed. Allow it in the app's settings."
+    }
 
     val permissions = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-            PackageManager.PERMISSION_GRANTED
+        val granted = has(Manifest.permission.RECORD_AUDIO) || has(Manifest.permission.CAMERA)
         permissionDenied = !granted
         if (granted) MicService.start(context)
     }
@@ -117,7 +142,7 @@ private fun App() {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("Network Mic", style = MaterialTheme.typography.headlineMedium)
+            Text("CamMic", style = MaterialTheme.typography.headlineMedium)
 
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -136,19 +161,26 @@ private fun App() {
                             "This phone: ${wifiAddress(context) ?: "not on Wi-Fi"}",
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        LevelMeter()
                     }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (permissionDenied) {
                         Text(
-                            "Microphone permission is needed. Allow it in the app's settings.",
+                            "Microphone or camera permission is needed. Allow one in the app's settings.",
                             color = MaterialTheme.colorScheme.error,
                         )
+                    }
+                    // What to send, next to Start/Stop so it can be changed from either tab.
+                    OnOff("Use microphone", micOn) { Mic.setEnabled(it) }
+                    OnOff("Use camera", camOn) { on ->
+                        if (!on) Cam.enabled.value = false
+                        else if (has(Manifest.permission.CAMERA)) Cam.enabled.value = true
+                        else cameraPermission.launch(Manifest.permission.CAMERA)
                     }
                     if (running) {
                         FilledTonalButton(onClick = { MicService.stop(context) }, Modifier.fillMaxWidth()) {
                             Text("Stop")
                         }
+                        TextButton(onClick = { dimmed = true }, Modifier.fillMaxWidth()) { Text("Dim the screen") }
                     } else {
                         Button(
                             onClick = {
@@ -166,22 +198,65 @@ private fun App() {
                 }
             }
 
-            MuteButton(muted)
-            SensitivityCard()
-            MicrophoneCard()
-            ProcessingCard()
-            TextButton(onClick = { Mic.forgetPcs() }) { Text("Forget approved PCs") }
+            PrimaryTabRow(selectedTabIndex = tab) {
+                for ((i, title) in listOf("Microphone", "Camera").withIndex())
+                    Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) })
+            }
+            if (tab == 0) {
+                if (!micOn) Text("The microphone is off. Switch it on above.")
+                else {
+                    if (running) LevelMeter()
+                    MuteButton(muted)
+                    SensitivityCard()
+                    ProcessingCard()
+                    MicrophoneCard()
+                }
+            } else {
+                val cameraError by Cam.error.collectAsState()
+                if (camOn && running) CameraCard()
+                else if (camOn) Text("Press Start to see the camera.")
+                else {
+                    Text("The camera is off. Switch it on above.")
+                    cameraError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            }
+            TextButton(onClick = { Mic.forgetPcs() }) { Text("Forget paired PCs") }
         }
     }
+
+    if (dimmed) DimOverlay { dimmed = false }
 
     pending?.let { request ->
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("Allow this PC?") },
-            text = { Text("\"${request.name}\" (${request.ip}) wants to receive this phone's microphone.") },
-            confirmButton = { TextButton(onClick = { Mic.allow(request) }) { Text("Allow") } },
-            dismissButton = { TextButton(onClick = { Mic.deny(request) }) { Text("Deny") } },
+            title = { Text("Pair with this PC?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("\"${request.name}\" (${request.ip}) wants to receive this phone's microphone and camera.")
+                    Text(
+                        "${request.code.take(3)} ${request.code.drop(3)}",
+                        style = MaterialTheme.typography.displaySmall,
+                    )
+                    Text("Allow only if the PC shows the same code.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { request.answer(true) }) { Text("Codes match") } },
+            dismissButton = { TextButton(onClick = { request.answer(false) }) { Text("Deny") } },
         )
+    }
+}
+
+@Composable
+private fun OnOff(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Switch(checked = on, onCheckedChange = null)
     }
 }
 
@@ -329,7 +404,7 @@ private fun ProcessingCard() {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text("Sound processing", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (p in Processing.entries) {
                     FilterChip(
                         selected = processing == p,
@@ -340,6 +415,26 @@ private fun ProcessingCard() {
             }
             Spacer(Modifier.height(4.dp))
             Text(processing.hint, style = MaterialTheme.typography.bodySmall)
+            if (processing.callProcessing) {
+                val callMode by Mic.callMode.collectAsState()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .toggleable(value = callMode, role = Role.Switch, onValueChange = { Mic.setCallMode(it) })
+                        .padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Act like a phone call")
+                        Text(
+                            "May be needed for One UI's Mic mode. Other apps' media gets much quieter while the mic is on.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(checked = callMode, onCheckedChange = null)
+                }
+            }
         }
     }
 }

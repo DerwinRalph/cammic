@@ -10,7 +10,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.networkmic.app"
+        applicationId = "com.cammic.app"
         minSdk = 31
         targetSdk = 36
         versionCode = 1
@@ -33,4 +33,5 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)
     implementation(libs.coroutines.android)
+    testImplementation(libs.junit)
 }

@@ -22,5 +22,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Network Mic"
+rootProject.name = "CamMic"
 include(":app")
+include(":probe")

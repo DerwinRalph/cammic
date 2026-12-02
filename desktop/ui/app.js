@@ -1,0 +1,446 @@
+// CamMic window: asks the Rust side for its state ten times a second and shows it.
+const invoke = window.__TAURI__.core.invoke;
+const $ = (id) => document.getElementById(id);
+
+// ---------- navigation ----------
+for (const item of document.querySelectorAll(".nav-item")) {
+  item.addEventListener("click", () => {
+    document.querySelectorAll(".nav-item").forEach((n) => n.classList.toggle("selected", n === item));
+    document.querySelectorAll(".page").forEach((p) => p.classList.toggle("hidden", p.id !== "page-" + item.dataset.page));
+  });
+}
+
+let toastTimer;
+function toast(text) {
+  $("toast").textContent = text;
+  $("toast").classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.add("hidden"), 5000);
+}
+
+// ---------- output device ----------
+const NONE = "";
+async function loadDevices() {
+  const { devices, selected } = await invoke("devices");
+  const cable = devices.find((d) => d.toLowerCase().includes("cable input"));
+  for (const select of document.querySelectorAll(".device-select")) {
+    select.innerHTML = "";
+    const none = new Option("None — nothing is played", NONE);
+    select.add(none);
+    for (const d of devices) select.add(new Option(d, d));
+    select.value = devices.includes(selected) ? selected : NONE;
+  }
+  $("cable-note").classList.toggle("hidden", !!cable);
+  if (!selected && cable) setDevice(cable);
+  deviceHint();
+}
+
+function deviceHint() {
+  const name = $("device-home").value;
+  let text;
+  if (!name) text = "Nothing selected, so the phone's mic is not played anywhere yet";
+  else if (/cable|virtual/i.test(name)) text = "Then choose CABLE Output as the microphone in other apps";
+  else text = "This is a speaker, so you will just hear the phone. Pick a virtual cable to use it as a mic";
+  $("device-hint-home").textContent = text;
+}
+
+async function setDevice(name) {
+  await invoke("set_device", { name });
+  document.querySelectorAll(".device-select").forEach((s) => (s.value = name));
+  deviceHint();
+}
+document.querySelectorAll(".device-select").forEach((s) => s.addEventListener("change", () => setDevice(s.value)));
+$("rescan").addEventListener("click", loadDevices);
+
+// ---------- sliders and toggles ----------
+function paintSlider(input) {
+  const pct = ((input.value - input.min) / (input.max - input.min)) * 100;
+  input.style.setProperty("--fill", pct + "%");
+}
+for (const [id, key] of [["buffer", "buffer_ms"], ["sync", "sync_ms"]]) {
+  const input = $(id);
+  input.addEventListener("input", () => {
+    $(id + "-value").textContent = input.value + " ms";
+    paintSlider(input);
+  });
+  input.addEventListener("change", () => invoke("set_setting", { key, value: Number(input.value) }));
+}
+
+for (const b of document.querySelectorAll(".webcam-install")) b.addEventListener("click", () => invoke("install_webcam"));
+
+function videoLine(s) {
+  const v = s.video || {};
+  if (!s.connected) return "Phone not connected";
+  if (v.error) return v.error;
+  if (!v.active) return (s.info || {}).cam ? "Starting camera…" : "Camera is off on the phone";
+  const h = Math.min(v.width, v.height);
+  const parts = [(h >= 2160 ? "4K" : h + "p"), Math.round(v.fps) + " fps", v.mbps.toFixed(1) + " Mbps", ((s.info || {}).codec || "").toUpperCase().replace("H264", "H.264")];
+  if (s.stats && s.stats.lens) parts.push("lens " + s.stats.lens);
+  if (v.delay_ms != null) parts.push("delay " + Math.round(v.delay_ms) + " ms");
+  parts.push((v.gpu ? "GPU" : "CPU") + " " + v.work_ms.toFixed(1) + " ms/frame");
+  if (v.skipped) parts.push("falling behind");
+  return parts.filter(Boolean).join(" · ");
+}
+
+function webcamHint(w, v) {
+  if (w.installing) return "Installing — accept the Windows prompt…";
+  if (w.state === "missing") return "Install the webcam driver once (Windows asks for permission) to use the phone in Meet, Zoom and OBS";
+  if (w.state === "outdated") return "This CamMic has a newer webcam driver. Updating asks for administrator permission once";
+  if (!w.on) return "Hidden from other programs";
+  if (w.error) return w.error;
+  if (v.webcam_in_use) return "In use by another program right now";
+  return "Appears as CamMic (Windows Virtual Camera) in Meet, Zoom and OBS";
+}
+
+function setWebcam(on) {
+  document.querySelectorAll(".webcam-toggle").forEach((t) => (t.checked = on));
+  $("webcam-home-label").textContent = $("webcam-cam-label").textContent = on ? "On" : "Off";
+}
+document.querySelectorAll(".webcam-toggle").forEach((t) =>
+  t.addEventListener("change", () => {
+    setWebcam(t.checked);
+    invoke("set_setting", { key: "webcam", value: t.checked });
+  })
+);
+
+$("ip-set").addEventListener("click", () => invoke("set_setting", { key: "phone_ip", value: $("ip").value.trim() }));
+$("ip").addEventListener("keydown", (e) => e.key === "Enter" && $("ip-set").click());
+$("forget").addEventListener("click", () => {
+  if (confirm("Forget every paired phone? You will need to pair again.")) invoke("forget_phones");
+});
+
+// ---------- connect, disconnect, pair ----------
+let paused = false;
+for (const id of ["link-btn", "link-btn-2"]) $(id).addEventListener("click", () => invoke(paused ? "reconnect" : "disconnect"));
+for (const id of ["pair-btn", "pair-btn-2"]) $(id).addEventListener("click", () => invoke("pair"));
+$("pair-yes").addEventListener("click", () => invoke("answer_pair", { ok: true }));
+$("pair-no").addEventListener("click", () => invoke("answer_pair", { ok: false }));
+
+// ---------- phone stats ----------
+const THERMAL = ["Normal", "Warm", "Warm", "Hot", "Very hot", "Very hot", "Very hot"];
+function wifiWord(rssi) {
+  return rssi >= -55 ? "Excellent" : rssi >= -67 ? "Good" : rssi >= -75 ? "Fair" : "Weak";
+}
+
+function phoneRows(s) {
+  const st = s.stats || {};
+  const rows = [];
+  if (st.battery != null) rows.push(["", "Battery", st.battery + "%" + (st.charging ? ", charging" : "")]);
+  if (st.temp) rows.push(["", "Temperature", Math.round(st.temp) + " °C, " + (THERMAL[st.thermal || 0] || "").toLowerCase()]);
+  if (st.rssi != null) {
+    const extra = [st.band, st.rssi + " dBm", st.link ? st.link + " Mbps" : null].filter(Boolean).join(" · ");
+    rows.push(["", "Wi-Fi", wifiWord(st.rssi) + " (" + extra + ")"]);
+  }
+  rows.push(["", "Network", (s.rtt_ms != null ? Math.round(s.rtt_ms) + " ms ping · " : "") + s.lost + " lost audio packets"]);
+  if (st.processing) rows.push(["", "Mic mode", st.processing + (s.muted ? ", muted" : "")]);
+  if (st.fps) rows.push(["", "Camera", Math.round(st.fps) + " fps · " + st.mbps.toFixed(1) + " Mbps" + (st.lens ? " · lens " + st.lens : "")]);
+  return rows;
+}
+
+function renderPhone(s) {
+  const rows = s.connected ? phoneRows(s) : [];
+  $("phone-empty").classList.toggle("hidden", rows.length > 0);
+  const box = $("phone-rows");
+  if (box.childElementCount !== rows.length) {
+    box.innerHTML = "";
+    for (let i = 0; i < rows.length; i++) {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.innerHTML = '<span class="glyph row-icon" aria-hidden="true"></span><div class="row-text"><div></div></div><span class="stat-value"></span>';
+      box.appendChild(row);
+    }
+  }
+  rows.forEach(([icon, name, value], i) => {
+    const row = box.children[i];
+    row.children[0].textContent = icon;
+    row.children[1].firstChild.textContent = name;
+    row.children[2].textContent = value;
+  });
+}
+
+// ---------- the phone's own settings ----------
+// Every control with data-remote="area.name" shows that setting and changes it on the phone.
+// A change is shown at once and held until the phone reports it back, so the next poll
+// (which still carries the old value) does not make the control jump back for a moment.
+// If the phone does not take it (say, 60 fps on a lens that cannot), it reverts after a while.
+const pending = {};
+function setPhone(key, value) {
+  pending[key] = { value, until: Date.now() + 2500 };
+  invoke("phone_set", { key, value });
+}
+function held(key, remoteValue) {
+  const p = pending[key];
+  if (!p) return remoteValue;
+  const same = typeof remoteValue === "number" ? Math.abs(remoteValue - p.value) < 1e-3 : remoteValue === p.value;
+  if (same || Date.now() > p.until) {
+    delete pending[key];
+    return remoteValue;
+  }
+  return p.value;
+}
+let lastRemote = null;
+
+for (const el of document.querySelectorAll("[data-remote]")) {
+  const key = el.dataset.remote;
+  const read = () =>
+    el.type === "checkbox" ? el.checked : "number" in el.dataset ? Number(el.value) : "bool" in el.dataset ? el.value === "true" : el.type === "range" ? Number(el.value) : el.value;
+  el.addEventListener(el.type === "range" ? "change" : "change", () => setPhone(key, read()));
+  if (el.type === "range") {
+    el.addEventListener("input", () => paintSlider(el));
+    el.addEventListener("pointerup", () => setTimeout(() => el.blur(), 0));
+  }
+}
+$("r-mic-gain").addEventListener("input", () => ($("gain-value").textContent = $("r-mic-gain").value + " dB"));
+
+// zoom moves by a constant factor per step, like the phone's slider
+function zoomFromSlider(r) {
+  const z0 = Math.log(r.zoom_min), z1 = Math.log(r.zoom_max);
+  return Math.exp(z0 + ($("r-cam-zoom").value / 1000) * (z1 - z0));
+}
+$("r-cam-zoom").addEventListener("input", () => {
+  if (!lastRemote) return;
+  $("zoom-value").textContent = zoomFromSlider(lastRemote.cam).toFixed(1) + "x";
+  paintSlider($("r-cam-zoom"));
+  setPhone("cam.zoom", zoomFromSlider(lastRemote.cam));
+});
+
+function fillOptions(select, options) {
+  const sig = JSON.stringify(options);
+  if (select.dataset.sig === sig) return;
+  select.dataset.sig = sig;
+  select.innerHTML = "";
+  for (const [value, label] of options) select.add(new Option(label, String(value)));
+}
+
+function show(el, value) {
+  if (document.activeElement === el && el.type === "range") return; // the user is dragging it
+  if (el.type === "checkbox") el.checked = !!value;
+  else el.value = String(value);
+  if (el.type === "range") paintSlider(el);
+}
+
+function renderRemote(s) {
+  const r = s.remote && s.remote.mic ? s.remote : null;
+  lastRemote = r;
+  document.querySelectorAll("[data-needs-phone]").forEach((e) => e.classList.toggle("off", !r));
+  document.querySelectorAll(".phone-needed").forEach((e) => e.classList.toggle("hidden", !!r));
+  if (!r) return;
+  const { mic, cam } = r;
+  fillOptions($("r-mic-processing"), mic.processings.map((p) => [p.id, p.label]));
+  fillOptions($("r-mic-mic"), mic.mics.map((m) => [m.key, m.label]));
+  fillOptions($("r-cam-height"), cam.heights.map((h) => [h, h >= 2160 ? "4K (2160p)" : h + "p"]));
+  fillOptions($("r-cam-fps"), cam.fps_options.map((f) => [f, f + " fps"]));
+  fillOptions($("r-cam-bitrate"), cam.bitrates.map((b) => [b, b === 0 ? "Automatic" : b + " Mbps"]));
+  for (const el of document.querySelectorAll("[data-remote]")) {
+    const [area, name] = el.dataset.remote.split(".");
+    const value = r[area][name];
+    if (value !== undefined) show(el, held(el.dataset.remote, value));
+  }
+  // the number follows the held value too, and is left alone while the slider is being dragged
+  if (document.activeElement !== $("r-mic-gain")) $("gain-value").textContent = Math.round(held("mic.gain_db", mic.gain_db)) + " dB";
+  $("r-mic-gain").disabled = mic.auto_level;
+  $("gain-row").classList.toggle("dim", mic.auto_level);
+  const proc = mic.processings.find((p) => p.id === mic.processing);
+  $("processing-hint").textContent = proc ? proc.hint : "";
+  $("cam-error").textContent = !cam.permission ? "Allow the camera in CamMic on the phone first" : cam.error || "";
+  $("torch-row").classList.toggle("hidden", !cam.has_torch);
+
+  // lens buttons
+  const box = $("lens-buttons");
+  if (box.dataset.sig !== JSON.stringify(cam.lenses)) {
+    box.dataset.sig = JSON.stringify(cam.lenses);
+    box.innerHTML = "";
+    for (const label of cam.lenses) {
+      const b = document.createElement("button");
+      b.className = "btn";
+      b.textContent = label;
+      b.addEventListener("click", () => setPhone("cam.lens", label));
+      box.appendChild(b);
+    }
+  }
+  const lens = held("cam.lens", cam.lens);
+  for (const b of box.children) b.classList.toggle("selected", b.textContent === lens);
+
+  // mute
+  const muted = held("mic.muted", mic.muted);
+  for (const b of document.querySelectorAll(".mute-btn")) {
+    b.classList.toggle("muted", muted);
+    b.querySelector(".mute-text").textContent = muted ? "Unmute" : "Mute";
+    b.querySelector(".glyph").textContent = muted ? "\uE74F" : "\uE720";
+  }
+
+  // zoom
+  const zoomable = cam.zoom_max > cam.zoom_min;
+  $("zoom-row").classList.toggle("hidden", !zoomable);
+  if (zoomable && document.activeElement !== $("r-cam-zoom")) {
+    const z0 = Math.log(cam.zoom_min), z1 = Math.log(cam.zoom_max);
+    const zoom = held("cam.zoom", cam.zoom);
+    $("r-cam-zoom").value = Math.round(((Math.log(zoom) - z0) / (z1 - z0)) * 1000);
+    paintSlider($("r-cam-zoom"));
+    $("zoom-value").textContent = zoom.toFixed(1) + "x";
+  }
+}
+
+$("reinstall").addEventListener("click", () => invoke("install_webcam"));
+
+for (const id of ["mute-btn", "mute-btn-2"])
+  $(id).addEventListener("click", () => lastRemote && setPhone("mic.muted", !held("mic.muted", lastRemote.mic.muted)));
+
+// ---------- sample recording ----------
+$("sample-btn").addEventListener("click", () => invoke("record_sample", { seconds: 15 }));
+$("sample-open").addEventListener("click", () => invoke("open_samples"));
+function renderSample(rec) {
+  if (!rec) return;
+  $("sample-btn").disabled = rec.recording;
+  $("sample-btn").textContent = rec.recording ? "Recording… " + rec.left + " s" : "Record 15 s";
+  if (rec.saved) toast("Saved " + rec.saved);
+}
+
+// ---------- right-click ----------
+// No browser menu (Back, Reload, Inspect…): this is an app. Text boxes keep copy and paste;
+// the camera picture gets its own menu.
+const menu = $("preview-menu");
+document.addEventListener("contextmenu", (e) => {
+  const inText = e.target.closest("input.text");
+  if (inText) return;
+  e.preventDefault();
+  const picture = e.target.closest(".preview");
+  if (!picture || $("preview-img").classList.contains("hidden")) return menu.classList.add("hidden");
+  menu.classList.remove("hidden");
+  const x = Math.min(e.clientX, innerWidth - menu.offsetWidth - 8);
+  const y = Math.min(e.clientY, innerHeight - menu.offsetHeight - 8);
+  menu.style.left = x + "px";
+  menu.style.top = y + "px";
+});
+document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.classList.add("hidden"); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") menu.classList.add("hidden"); });
+async function snapshot(copy) {
+  menu.classList.add("hidden");
+  try {
+    toast(await invoke("snapshot", { copy }));
+  } catch (e) {
+    toast(String(e));
+  }
+}
+$("snap-save").addEventListener("click", () => snapshot(false));
+$("snap-copy").addEventListener("click", () => snapshot(true));
+// keyboard shortcuts a browser would otherwise handle (reload, find, print, zoom)
+document.addEventListener("keydown", (e) => {
+  if (e.key === "F5" || (e.ctrlKey && ["r", "f", "p", "g", "j", "u", "+", "-", "=", "0"].includes(e.key.toLowerCase()))) e.preventDefault();
+});
+
+// ---------- the poll ----------
+let shownLevel = 0;
+let settingsLoaded = false;
+
+function render(s) {
+  paused = s.paused;
+  $("dot").className = "dot " + s.state;
+  $("state-text").textContent = s.connected ? s.phone_name : s.text;
+  $("nav-name").textContent = s.connected ? s.phone_name : "CamMic";
+  $("nav-sub").textContent = s.connected
+    ? "Connected" + (s.stats && s.stats.battery != null ? " · " + s.stats.battery + "%" + (s.stats.charging ? " charging" : "") : "")
+    : s.text;
+
+  const info = s.info || {};
+  const detail = [];
+  if (s.connected) {
+    detail.push(s.text.split(" · ")[1] || "");
+    if (s.output_error) detail.push("Could not play into that device: " + s.output_error);
+  } else if (s.paused) {
+    detail.push("Press Connect to use the phone again.");
+  } else if (s.state === "pair") {
+    detail.push("Press Pair and check the code matches the phone.");
+  } else if (s.state === "wait") {
+    detail.push("Open CamMic on the phone and press Start.\nBoth need to be on the same Wi-Fi.");
+  }
+  $("hero-detail").textContent = detail.join("\n");
+
+  const canPair = s.state === "pair" && !s.pairing;
+  for (const id of ["pair-btn", "pair-btn-2"]) $(id).classList.toggle("hidden", !canPair);
+  for (const id of ["link-btn", "link-btn-2"]) $(id).textContent = s.paused ? "Connect" : "Disconnect";
+  $("conn-title").textContent = s.connected ? "Connected to " + s.phone_name + " (" + s.phone_ip + ")" : s.text;
+
+  // level: fast attack, slow fall, on a dB scale
+  const db = s.level > 1e-4 ? 20 * Math.log10(s.level) : -80;
+  shownLevel = Math.max(Math.min(1, Math.max(0, (db + 60) / 60)), shownLevel - 0.04);
+  for (const id of ["meter-home", "meter-mic"]) {
+    $(id).style.width = shownLevel * 100 + "%";
+    $(id).classList.toggle("clip", s.level > 0.98);
+  }
+  $("mic-state").textContent = !s.connected ? "Not connected" : info.mic === false ? "Off on the phone" : s.muted ? "Muted on the phone" : "Buffered " + s.buffered_ms + " ms";
+
+  // pairing dialog
+  $("pair-dialog").classList.toggle("hidden", !s.pair_code);
+  if (s.pair_code) {
+    $("pair-code").textContent = s.pair_code.code.slice(0, 3) + " " + s.pair_code.code.slice(3);
+    $("pair-name").textContent = s.pair_code.name;
+  }
+  if (s.pair_result) toast(s.pair_result);
+
+  const set = s.settings;
+  if (!settingsLoaded) {
+    settingsLoaded = true;
+    for (const [id, key] of [["buffer", "buffer_ms"], ["sync", "sync_ms"]]) {
+      $(id).value = set[key];
+      $(id + "-value").textContent = set[key] + " ms";
+      paintSlider($(id));
+    }
+    $("ip").value = set.phone_ip || "";
+    setWebcam(set.webcam !== false);
+  }
+  $("paired-list").textContent = (set.paired_phones || []).join(", ") || "None";
+
+  // camera and webcam
+  const w = s.webcam || {};
+  const v = s.video || {};
+  for (const b of document.querySelectorAll(".webcam-install")) {
+    b.classList.toggle("hidden", w.state === "ok" || w.installing);
+    b.textContent = w.state === "missing" ? "Install driver" : "Update driver";
+  }
+  for (const h of document.querySelectorAll(".webcam-hint")) h.textContent = webcamHint(w, v);
+  if (w.result) toast(w.result || "Webcam driver installed");
+  if (w.result === "") toast("Webcam driver installed");
+  const line = videoLine(s);
+  $("video-line").textContent = line;
+  $("preview-badge").textContent = line;
+  $("preview-badge").classList.toggle("hidden", !v.active);
+  $("preview-text").textContent = v.active ? "" : line;
+  renderPhone(s);
+  renderRemote(s);
+  renderSample(s.sample);
+  $("mute-btn").classList.toggle("hidden", !lastRemote);
+  $("driver-state").textContent = w.installing ? "Installing…" : w.state === "ok" ? "Installed and up to date" : w.state === "missing" ? "Not installed" : "An older version is installed";
+}
+
+// the camera picture, about fifteen times a second while the window is shown
+async function pollPreview() {
+  try {
+    const url = await invoke("preview", { visible: !document.hidden });
+    if (url) {
+      for (const id of ["preview-img", "preview-cam-img"]) {
+        $(id).src = url;
+        $(id).classList.remove("hidden");
+      }
+      $("preview-glyph").classList.add("hidden");
+    }
+  } catch (e) {
+    console.error(e);
+  }
+  setTimeout(pollPreview, document.hidden ? 500 : 66);
+}
+
+async function poll() {
+  try {
+    render(await invoke("status"));
+  } catch (e) {
+    console.error(e);
+  }
+  setTimeout(poll, 100);
+}
+
+loadDevices();
+poll();
+pollPreview();
+// the webcam may need a retry (driver busy, just installed)
+setInterval(() => invoke("retry_webcam"), 5000);

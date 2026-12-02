@@ -20,10 +20,9 @@ object Remote {
         val mic = JSONObject()
             .put("enabled", Mic.enabled.value)
             .put("muted", Mic.muted.value)
+            .put("noise_removal", Mic.processing.value == Processing.CLEAN)
             .put("processing", Mic.processing.value.name)
-            .put("processings", JSONArray(Processing.entries.map {
-                JSONObject().put("id", it.name).put("label", it.label).put("hint", it.hint)
-            }))
+            .put("auto_gain", Mic.autoGain.value.toDouble())
             .put("auto_level", Mic.autoLevel.value)
             .put("gain_db", Mic.gainDb.value.toDouble())
             .put("gain_min", Mic.MIN_GAIN_DB.toDouble())
@@ -67,6 +66,7 @@ object Remote {
         when (key) {
             "mic.enabled" -> (v as? Boolean)?.let { Mic.setEnabled(it) }
             "mic.muted" -> (v as? Boolean)?.let { Mic.muted.value = it }
+            "mic.noise_removal" -> (v as? Boolean)?.let { Mic.setProcessing(if (it) Processing.CLEAN else Processing.RAW) }
             "mic.processing" -> Processing.entries.firstOrNull { it.name == v }?.let { Mic.setProcessing(it) }
             "mic.auto_level" -> (v as? Boolean)?.let { Mic.setAutoLevel(it) }
             "mic.gain_db" -> num()?.let { Mic.setGain(it.toFloat().coerceIn(Mic.MIN_GAIN_DB, Mic.MAX_GAIN_DB)) }

@@ -302,12 +302,15 @@ private fun MuteButton(muted: Boolean) {
 private fun SensitivityCard() {
     val gain by Mic.gainDb.collectAsState()
     val auto by Mic.autoLevel.collectAsState()
+    val autoGain by Mic.autoGain.collectAsState()
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Sensitivity", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                val shown = gain.roundToInt()
-                Text(if (auto) "Auto" else if (shown > 0) "+$shown dB" else "$shown dB")
+                // with Auto level on, the slider shows the gain it has chosen
+                val shown = (if (auto) autoGain else gain).roundToInt()
+                val db = if (shown > 0) "+$shown dB" else "$shown dB"
+                Text(if (auto) "Auto  $db" else db)
             }
             Row(
                 Modifier
@@ -320,7 +323,7 @@ private fun SensitivityCard() {
                 Switch(checked = auto, onCheckedChange = null)
             }
             Slider(
-                value = gain,
+                value = if (auto) autoGain.coerceIn(Mic.MIN_GAIN_DB, Mic.MAX_GAIN_DB) else gain,
                 onValueChange = { Mic.setGain(it.roundToInt().toFloat()) },
                 valueRange = Mic.MIN_GAIN_DB..Mic.MAX_GAIN_DB,
                 enabled = !auto,
@@ -403,15 +406,17 @@ private fun ProcessingCard() {
     val processing by Mic.processing.collectAsState()
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
-            Text("Sound processing", style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (p in Processing.entries) {
-                    FilterChip(
-                        selected = processing == p,
-                        onClick = { Mic.setProcessing(p) },
-                        label = { Text(p.label) },
-                    )
-                }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = processing == Processing.CLEAN, role = Role.Switch,
+                        onValueChange = { Mic.setProcessing(if (it) Processing.CLEAN else Processing.RAW) },
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Noise removal", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Switch(checked = processing == Processing.CLEAN, onCheckedChange = null)
             }
             Spacer(Modifier.height(4.dp))
             Text(processing.hint, style = MaterialTheme.typography.bodySmall)

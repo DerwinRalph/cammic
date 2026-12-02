@@ -217,11 +217,14 @@ fn selftest(ip: &str) {
     wait("phone settings arrive", 10, &|s| s["remote"]["cam"]["heights"].is_array());
     let was = rx.status()["remote"]["cam"]["mirror"].as_bool().unwrap_or(false);
     rx.send(json!({"t": "set", "k": "cam.mirror", "v": !was}));
-    rx.send(json!({"t": "set", "k": "mic.processing", "v": "DISTANCE"}));
+    rx.send(json!({"t": "set", "k": "mic.noise_removal", "v": false}));
     wait("PC changes a camera setting", 10, &|s| s["remote"]["cam"]["mirror"].as_bool() == Some(!was));
-    wait("PC changes a mic setting", 10, &|s| s["remote"]["mic"]["processing"] == "DISTANCE");
+    wait("PC changes a mic setting", 10, &|s| s["remote"]["mic"]["noise_removal"] == false);
     rx.send(json!({"t": "set", "k": "cam.mirror", "v": was}));
-    rx.send(json!({"t": "set", "k": "mic.processing", "v": "VOICE"}));
+    rx.send(json!({"t": "set", "k": "mic.noise_removal", "v": true}));
+    // Auto level on: its gain must reach the PC
+    rx.send(json!({"t": "set", "k": "mic.auto_level", "v": true}));
+    wait("Auto level's gain arrives live", 10, &|s| s["auto_gain"].is_number());
     println!("REMOTE {}", rx.status()["remote"]["cam"]);
     // snapshot and a short sound sample
     match rx.video.snapshot() {

@@ -35,6 +35,7 @@ struct State {
     settings: Value, // the phone's own settings, which the window can change
     recording: Option<(Vec<i16>, usize, String)>, // samples so far, how many wanted, mic mode
     sample_saved: Option<String>,
+    auto_gain: Option<f64>, // Auto level's current gain on the phone
     rtt_ms: Option<f64>,
     best_rtt: Option<i64>,
     last_audio: Option<Instant>,
@@ -255,6 +256,7 @@ impl Receiver {
             "info": st.info,
             "stats": st.stats,
             "remote": st.settings,
+            "auto_gain": st.auto_gain,
             "sample": {
                 "recording": st.recording.is_some(),
                 "left": st.recording.as_ref().map(|(r, want, _)| (want.saturating_sub(r.len()) / crate::audio::RATE) + 1).unwrap_or(0),
@@ -278,8 +280,7 @@ impl Receiver {
         let mut st = self.st.lock().unwrap();
         let mode = st.settings["mic"]["processing"].as_str().unwrap_or("Mic").to_string();
         let label = match mode.as_str() {
-            "VOICE" => "Close",
-            "DISTANCE" => "Distance",
+            "CLEAN" | "VOICE" | "DISTANCE" => "Noise removal",
             "RAW" => "Natural",
             m => m,
         }
@@ -628,6 +629,7 @@ impl Receiver {
                         }
                     }
                     Some("stats") => st.stats = message,
+                    Some("gain") => st.auto_gain = message["db"].as_f64(),
                     Some("settings") => st.settings = message,
                     Some("info") => {
                         let turn = message["rot"].as_u64().filter(|t| [0, 90, 180, 270].contains(t)).unwrap_or(0) as u32;

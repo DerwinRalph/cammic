@@ -132,7 +132,7 @@ function phoneRows(s) {
     rows.push(["", "Wi-Fi", wifiWord(st.rssi) + " (" + extra + ")"]);
   }
   rows.push(["", "Network", (s.rtt_ms != null ? Math.round(s.rtt_ms) + " ms ping · " : "") + s.lost + " lost audio packets"]);
-  if (st.processing) rows.push(["", "Mic mode", st.processing + (s.muted ? ", muted" : "")]);
+  if (st.processing) rows.push(["", "Sound", st.processing + (s.muted ? ", muted" : "")]);
   if (st.fps) rows.push(["", "Camera", Math.round(st.fps) + " fps · " + st.mbps.toFixed(1) + " Mbps" + (st.lens ? " · lens " + st.lens : "")]);
   return rows;
 }
@@ -226,7 +226,6 @@ function renderRemote(s) {
   document.querySelectorAll(".phone-needed").forEach((e) => e.classList.toggle("hidden", !!r));
   if (!r) return;
   const { mic, cam } = r;
-  fillOptions($("r-mic-processing"), mic.processings.map((p) => [p.id, p.label]));
   fillOptions($("r-mic-mic"), mic.mics.map((m) => [m.key, m.label]));
   fillOptions($("r-cam-height"), cam.heights.map((h) => [h, h >= 2160 ? "4K (2160p)" : h + "p"]));
   fillOptions($("r-cam-fps"), cam.fps_options.map((f) => [f, f + " fps"]));
@@ -240,8 +239,13 @@ function renderRemote(s) {
   if (document.activeElement !== $("r-mic-gain")) $("gain-value").textContent = Math.round(held("mic.gain_db", mic.gain_db)) + " dB";
   $("r-mic-gain").disabled = mic.auto_level;
   $("gain-row").classList.toggle("dim", mic.auto_level);
-  const proc = mic.processings.find((p) => p.id === mic.processing);
-  $("processing-hint").textContent = proc ? proc.hint : "";
+  // with Auto level on, the slider follows the gain it chooses (live, five times a second)
+  if (mic.auto_level && s.auto_gain != null) {
+    const g = Math.max(mic.gain_min, Math.min(mic.gain_max, s.auto_gain));
+    $("r-mic-gain").value = Math.round(g);
+    paintSlider($("r-mic-gain"));
+    $("gain-value").textContent = "Auto " + (g > 0 ? "+" : "") + Math.round(g) + " dB";
+  }
   $("cam-error").textContent = !cam.permission ? "Allow the camera in CamMic on the phone first" : cam.error || "";
   $("torch-row").classList.toggle("hidden", !cam.has_torch);
 

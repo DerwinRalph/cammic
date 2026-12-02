@@ -173,6 +173,18 @@ class MicService : Service() {
             Cam.enabled, Cam.error, Cam.mode, Cam.zoom, Cam.bitrate, Cam.torch, Cam.focusLock, Cam.exposureLock,
             Cam.mirror, Cam.rotate, Cam.lowLight, Cam.lenses)
         for (flow in watched) scope.launch { flow.drop(1).collect { settingsChanged() } }
+        // Auto level's gain moves all the time: a small message of its own, not the whole settings
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(200)
+                val t = target ?: continue
+                if (!Mic.autoLevel.value) continue
+                try {
+                    t.sender.control(JSONObject().put("t", "gain").put("db", Mic.autoGain.value.toDouble()).toString())
+                } catch (_: Exception) {
+                }
+            }
+        }
         scope.launch {
             while (true) {
                 kotlinx.coroutines.delay(STATS_MS)
@@ -483,6 +495,7 @@ class MicService : Service() {
         val limiter = Limiter(CEILING)
         var auto: AutoLevel? = null
         var tone: List<HighShelf> = emptyList()
+        var gainFrames = 0
         val samples = FloatArray(FRAME)
         val gains = FloatArray(FRAME)
         var level = 0f
@@ -538,7 +551,9 @@ class MicService : Service() {
                 for (i in 0 until n) samples[i] = frame[i].toFloat()
                 for (t in tone) t.process(samples, n)
                 if (Mic.autoLevel.value) {
-                    (auto ?: AutoLevel(RATE).also { auto = it }).process(samples, n, gains)
+                    val a = auto ?: AutoLevel(RATE).also { auto = it }
+                    a.process(samples, n, gains)
+                    if (++gainFrames % 10 == 0) Mic.autoGain.value = a.gainDb
                 } else {
                     auto = null
                     // Distance is quieter: it gets extra gain on top of the sensitivity

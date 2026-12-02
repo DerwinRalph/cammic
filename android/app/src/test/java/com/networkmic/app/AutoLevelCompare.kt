@@ -19,11 +19,14 @@ class AutoLevelCompare {
         val file = File(dir!!, "level.pcm")
         assumeTrue(file.exists())
         for ((name, auto) in listOf(
-            "old" to AutoLevel(settle = 0.004f, rise = 8f),
+            "old" to AutoLevel(steadyInPauses = false),
             "new" to AutoLevel(),
+            "strict" to AutoLevel(trackRange = 15f, target = -20f),
         )) {
-            val tone = Processing.DISTANCE.tone.map { (hz, db) -> HighShelf(48000, hz, db) }
+            val tone = Processing.CLEAN.tone.map { (hz, db) -> HighShelf(48000, hz, db) }
             val limiter = Limiter()
+            val trace = StringBuilder()
+            auto.trace = { trace.append(it).append('\n') }
             var oldLimit = 1f
             val input = ByteBuffer.wrap(file.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
             val out = ByteBuffer.allocate(input.remaining() * 2).order(ByteOrder.LITTLE_ENDIAN)
@@ -36,7 +39,7 @@ class AutoLevelCompare {
                 auto.process(frame, 480, gains)
                 gainLog.append(gains[479]).append('\n')
                 for (i in 0 until 480) frame[i] *= gains[i] * 1.33f
-                if (name == "new") limiter.process(frame, 480) else {
+                if (true) limiter.process(frame, 480) else {
                     // the earlier limiter: eases down across the frame, so a sudden peak can clip
                     var peak = 0f
                     for (i in 0 until 480) peak = maxOf(peak, kotlin.math.abs(frame[i]))
@@ -50,6 +53,7 @@ class AutoLevelCompare {
             }
             File(dir, "level.$name").writeBytes(out.array().copyOf(out.position()))
             File(dir, "level.$name.gains").writeText(gainLog.toString())
+            File(dir, "level.$name.trace").writeText(trace.toString())
         }
     }
 }

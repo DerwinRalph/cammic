@@ -13,9 +13,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 /**
- * How the sound is cleaned. Close and Distance both use the phone's call processing, which
- * removes background noise with several mics at once; Distance then makes up for the distance:
- * louder, and a lift above 2.5 kHz, where a far voice loses its clarity.
+ * Noise removal on (CLEAN): the phone's call processing, which removes background noise with
+ * several mics at once, plus a gentle lift of clarity. Off (RAW): nothing at all, for music.
+ * Earlier versions had more modes; any of them that removed noise becomes CLEAN.
  */
 enum class Processing(
     val label: String,
@@ -24,15 +24,11 @@ enum class Processing(
     val tone: List<Pair<Float, Float>>,  // high shelves: corner Hz to dB
     val extraDb: Float,
 ) {
-    VOICE(
-        "Close", MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-        "Noise removal for when the phone is right in front of you.", emptyList(), 0f,
-    ),
     // +4 dB of clarity from 2.5 kHz, eased back above 9 kHz so "s" sounds stay soft
-    DISTANCE(
-        "Distance", MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-        "The same noise removal, louder and clearer, for a phone on a stand an arm's length or more away.",
-        listOf(2500f to 4f, 9000f to -4f), 9f,
+    CLEAN(
+        "Noise removal", MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+        "Removes background noise like fans, close up or across the room.",
+        listOf(2500f to 4f, 9000f to -4f), 0f,
     ),
     RAW(
         "Natural", MediaRecorder.AudioSource.UNPROCESSED,
@@ -75,7 +71,9 @@ object Mic {
     val autoLevel = MutableStateFlow(false)
     val callMode = MutableStateFlow(false)
     val micKey = MutableStateFlow(AUTO)
-    val processing = MutableStateFlow(Processing.VOICE)
+    val processing = MutableStateFlow(Processing.CLEAN)
+    /** While Auto level is on: the gain it has chosen, in dB, for the sensitivity sliders to show. */
+    val autoGain = MutableStateFlow(0f)
 
     private var prefs: SharedPreferences? = null
     private val pairs = ConcurrentHashMap<String, Secure.Paired>()
@@ -92,8 +90,7 @@ object Mic {
         callMode.value = p.getBoolean("callMode", false)
         enabled.value = p.getBoolean("enabled", true)
         micKey.value = p.getString("micKey", AUTO) ?: AUTO
-        processing.value = Processing.entries.firstOrNull { it.name == p.getString("processing", null) }
-            ?: Processing.VOICE
+        processing.value = if (p.getString("processing", null) == Processing.RAW.name) Processing.RAW else Processing.CLEAN
         phoneId = p.getString("phoneId", null) ?: Secure.randomBytes(8)
             .joinToString("") { "%02x".format(it) }.also { p.edit().putString("phoneId", it).apply() }
         // Each entry is: PC id, key, PC name.

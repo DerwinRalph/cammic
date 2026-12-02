@@ -165,13 +165,19 @@
     <!-- Camera -->
     <section class="page hidden" id="page-camera">
       <h1>Camera</h1>
-      <div class="preview wide" id="preview-cam">
+      <div class="preview wide sticky" id="preview-cam">
         <img id="preview-cam-img" alt="Camera preview" class="hidden">
         <span id="preview-cam-text">No camera picture yet</span>
         <span class="preview-badge hidden" id="preview-cam-badge"></span>
       </div>
-      <h2>On the phone</h2>
+      <div class="tabs" role="tablist" aria-label="Camera settings">
+        <button class="tab selected" role="tab" data-tab="video">Video</button>
+        <button class="tab" role="tab" data-tab="exposure">Exposure</button>
+        <button class="tab" role="tab" data-tab="colour">Colour &amp; focus</button>
+        <button class="tab" role="tab" data-tab="more">More</button>
+      </div>
       <div data-needs-phone>
+        <div class="tab-panel" role="tabpanel" data-panel="video">
         <div class="row">
           <span class="glyph row-icon" aria-hidden="true">&#xE714;</span>
           <div class="row-text"><label for="r-cam-enabled">Use the camera</label><div class="hint" id="cam-error"></div></div>
@@ -210,12 +216,13 @@
             <option value="false">H.264</option><option value="true">HEVC</option>
           </select>
         </div>
+        </div>
+        <div class="tab-panel hidden" role="tabpanel" data-panel="exposure">
         <div class="row">
           <span class="glyph row-icon" aria-hidden="true">&#xE793;</span>
           <div class="row-text"><label for="r-cam-low">Low light boost</label><div class="hint">In the dark the frame rate may drop so the picture stays clean instead of grainy</div></div>
           <input type="checkbox" class="toggle" id="r-cam-low" data-remote="cam.low_light" role="switch">
         </div>
-        <h3 class="sub">Exposure, colour and focus</h3>
         <div class="row" id="r-cam-manual-row">
           <span class="glyph row-icon" aria-hidden="true">&#xE9E9;</span>
           <div class="row-text"><label for="r-cam-manual">Manual exposure</label><div class="hint" id="r-cam-manual-hint">Set ISO and shutter speed yourself</div></div>
@@ -239,6 +246,8 @@
           <span class="value" id="r-cam-ev-value"></span>
           <input type="range" class="slider" id="r-cam-ev" data-remote="cam.ev" min="0" max="0" step="1">
         </div>
+        </div>
+        <div class="tab-panel hidden" role="tabpanel" data-panel="colour">
         <div class="row" id="r-cam-wb-row">
           <span class="glyph row-icon" aria-hidden="true">&#xE790;</span>
           <div class="row-text"><label for="r-cam-wb">White balance</label><div class="hint" id="r-cam-wb-hint">Fix the colour for the light in the room</div></div>
@@ -255,7 +264,8 @@
           <span class="value" id="r-cam-focusd-value"></span>
           <input type="range" class="slider" id="r-cam-focusd" min="0" max="1000" step="1">
         </div>
-        <h3 class="sub">More</h3>
+        </div>
+        <div class="tab-panel hidden" role="tabpanel" data-panel="more">
         <div class="row" id="torch-row">
           <span class="glyph row-icon" aria-hidden="true">&#xE754;</span>
           <div class="row-text"><label for="r-cam-torch">Torch</label></div>
@@ -282,6 +292,7 @@
           <select class="combo short" id="r-cam-rotate" data-remote="cam.rotate" data-number>
             <option value="-1">Automatic</option><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option>
           </select>
+        </div>
         </div>
       </div>
       <p class="footnote phone-needed">Connect your phone to change its camera settings here.</p>

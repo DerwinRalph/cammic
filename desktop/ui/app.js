@@ -288,6 +288,46 @@ function renderRemote(s) {
 
 $("reinstall").addEventListener("click", () => invoke("install_webcam"));
 
+// ---------- camera tabs ----------
+for (const tab of document.querySelectorAll(".tab")) {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((t) => {
+      t.classList.toggle("selected", t === tab);
+      t.setAttribute("aria-selected", t === tab);
+    });
+    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("hidden", p.dataset.panel !== tab.dataset.tab));
+  });
+}
+
+// ---------- double-click (or double-tap) a slider to put it back to its usual value ----------
+function resetSlider(id) {
+  const c = lastRemote && lastRemote.cam;
+  switch (id) {
+    case "buffer":
+    case "sync": {
+      const v = id === "buffer" ? 40 : 0;
+      $(id).value = v;
+      $(id + "-value").textContent = v + " ms";
+      paintSlider($(id));
+      invoke("set_setting", { key: id === "buffer" ? "buffer_ms" : "sync_ms", value: v });
+      break;
+    }
+    case "r-mic-gain":
+      if (lastRemote && !lastRemote.mic.auto_level) setPhone("mic.gain_db", 0);
+      break;
+    case "r-cam-zoom": if (c) setPhone("cam.zoom", Math.max(c.zoom_min, Math.min(c.zoom_max, 1))); break;
+    case "r-cam-iso": if (c) setPhone("cam.iso", Math.max(c.iso_min, Math.min(c.iso_max, 400))); break;
+    case "r-cam-shutter": if (c) setPhone("cam.shutter", Math.round(1e9 / (2 * c.fps))); break;
+    case "r-cam-ev": setPhone("cam.ev", 0); break;
+    case "r-cam-focusd": setPhone("cam.focus", -1); break;
+  }
+  $(id).blur(); // so the next poll shows the new value
+}
+for (const id of ["buffer", "sync", "r-mic-gain", "r-cam-zoom", "r-cam-iso", "r-cam-shutter", "r-cam-ev", "r-cam-focusd"]) {
+  $(id).addEventListener("dblclick", () => resetSlider(id));
+  $(id).title = "Double-click to reset";
+}
+
 // ---------- manual camera controls ----------
 // ISO and shutter move by a constant factor per step; focus is in diopters (1 / metres).
 const logPos = (v, lo, hi) => Math.round(((Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo))) * 1000);

@@ -190,20 +190,61 @@ pub fn install(remove: bool) -> i32 {
         }
         return code;
     }
-    // The camera service may still hold the old file open.
+    // Windows' camera service keeps the driver it has loaded open, often longer than a stop
+    // request takes, so overwriting it can fail. Each version therefore gets its own file name:
+    // the new one is written beside the old one, registered, and the old one removed once free.
+    let note = install_log();
     for s in ["FrameServerMonitor", "FrameServer"] {
-        run("net", &["stop", s]);
+        note(&format!("net stop {s}: exit {}", run("net", &["stop", s])));
     }
     let dir = install_dir();
-    let target = dir.join("NetworkCamera.dll");
-    if std::fs::create_dir_all(&dir).is_err() || std::fs::write(&target, DLL).is_err() {
+    let target = dir.join(format!("NetworkCamera-{}.dll", version_tag()));
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        note(&format!("cannot make {dir:?}: {e}"));
         return 2;
     }
-    // An older copy elsewhere (the first test install) is unregistered first.
-    if let Some(p) = old.filter(|p| *p != target) {
-        run(&regsvr, &["/s", "/u", &p.to_string_lossy()]);
+    if std::fs::read(&target).map(|d| d != DLL).unwrap_or(true) {
+        if let Err(e) = std::fs::write(&target, DLL) {
+            note(&format!("cannot write {target:?}: {e}"));
+            return 2;
+        }
     }
-    run(&regsvr, &["/s", &target.to_string_lossy()])
+    note(&format!("wrote {target:?}"));
+    if let Some(p) = old.filter(|p| *p != target) {
+        note(&format!("unregister {p:?}: exit {}", run(&regsvr, &["/s", "/u", &p.to_string_lossy()])));
+    }
+    let code = run(&regsvr, &["/s", &target.to_string_lossy()]);
+    note(&format!("register {target:?}: exit {code}"));
+    // older copies, when nothing holds them any more
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for e in entries.flatten() {
+            let p = e.path();
+            let name = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            if p != target && name.starts_with("networkcamera") && name.ends_with(".dll") {
+                note(&format!("remove old {p:?}: {}", if std::fs::remove_file(&p).is_ok() { "done" } else { "still in use, left for next time" }));
+            }
+        }
+    }
+    code
+}
+
+/// Eight hex digits from the driver's contents: a new name for each version.
+fn version_tag() -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(DLL)[..4].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The installer runs as administrator (possibly another account), so it logs to ProgramData.
+fn install_log() -> impl Fn(&str) {
+    let base = std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| "C:\\ProgramData".into());
+    let path = base.join("CamMic").join("install.log");
+    let _ = std::fs::create_dir_all(path.parent().unwrap());
+    move |text: &str| {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+            let _ = writeln!(f, "{} {text}", crate::files::stamp());
+        }
+    }
 }
 
 /// Shows the Windows administrator prompt and waits. True if it worked.

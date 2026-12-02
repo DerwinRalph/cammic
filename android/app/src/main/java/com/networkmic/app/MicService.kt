@@ -166,12 +166,14 @@ class MicService : Service() {
             }
         }
         for (change in listOf(Cam.mode, Cam.zoom, Cam.bitrate, Cam.torch, Cam.focusLock, Cam.exposureLock,
-            Cam.focusPoint, Cam.previewVisible, Cam.rotate, Cam.hot, Cam.lowLight)) scope.launch { change.drop(1).collect { engine.update() } }
+            Cam.focusPoint, Cam.previewVisible, Cam.rotate, Cam.hot, Cam.lowLight,
+            Manual.on, Manual.iso, Manual.shutter, Manual.ev, Manual.whiteBalance, Manual.focus)) scope.launch { change.drop(1).collect { engine.update() } }
         for (change in listOf(Cam.mirror, Cam.hot, Cam.live)) scope.launch { change.drop(1).collect { sendInfo() } }
         if (Cam.enabled.value) engine.update()
         val watched = listOf(Mic.enabled, Mic.muted, Mic.processing, Mic.autoLevel, Mic.gainDb, Mic.micKey, Mic.callMode,
             Cam.enabled, Cam.error, Cam.mode, Cam.zoom, Cam.bitrate, Cam.torch, Cam.focusLock, Cam.exposureLock,
-            Cam.mirror, Cam.rotate, Cam.lowLight, Cam.lenses)
+            Cam.mirror, Cam.rotate, Cam.lowLight, Cam.lenses,
+            Manual.on, Manual.iso, Manual.shutter, Manual.ev, Manual.whiteBalance, Manual.focus)
         for (flow in watched) scope.launch { flow.drop(1).collect { settingsChanged() } }
         // Auto level's gain moves all the time: a small message of its own, not the whole settings
         scope.launch {
@@ -430,6 +432,7 @@ class MicService : Service() {
             .put("lens", Cam.lenses.value.lastOrNull { it.front == Cam.mode.value.front && Cam.zoom.value >= it.zoom - 0.01f }?.label ?: "")
             .put("zoom", Cam.zoom.value.toDouble())
             .put("lowLight", Cam.lowLight.value)
+            .put("iso", Manual.liveIso).put("shutter", Manual.liveShutter).put("focus", Manual.liveFocus.toDouble())
             .put("processing", Mic.processing.value.label)
         target?.sender?.control(stats.toString())
     }

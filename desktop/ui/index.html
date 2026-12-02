@@ -168,6 +168,7 @@
       <div class="preview wide" id="preview-cam">
         <img id="preview-cam-img" alt="Camera preview" class="hidden">
         <span id="preview-cam-text">No camera picture yet</span>
+        <span class="preview-badge hidden" id="preview-cam-badge"></span>
       </div>
       <h2>On the phone</h2>
       <div data-needs-phone>
@@ -214,6 +215,47 @@
           <div class="row-text"><label for="r-cam-low">Low light boost</label><div class="hint">In the dark the frame rate may drop so the picture stays clean instead of grainy</div></div>
           <input type="checkbox" class="toggle" id="r-cam-low" data-remote="cam.low_light" role="switch">
         </div>
+        <h3 class="sub">Exposure, colour and focus</h3>
+        <div class="row" id="r-cam-manual-row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE9E9;</span>
+          <div class="row-text"><label for="r-cam-manual">Manual exposure</label><div class="hint" id="r-cam-manual-hint">Set ISO and shutter speed yourself</div></div>
+          <input type="checkbox" class="toggle" id="r-cam-manual" data-remote="cam.manual" role="switch">
+        </div>
+        <div class="row" id="r-cam-iso-row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE7FA;</span>
+          <div class="row-text"><label for="r-cam-iso">ISO</label><div class="hint" id="r-cam-iso-hint">Higher is brighter but grainier</div></div>
+          <span class="value" id="r-cam-iso-value"></span>
+          <input type="range" class="slider" id="r-cam-iso" min="0" max="1000" step="1">
+        </div>
+        <div class="row" id="r-cam-shutter-row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE916;</span>
+          <div class="row-text"><label for="r-cam-shutter">Shutter speed</label><div class="hint" id="r-cam-shutter-hint">Slower is brighter but blurs movement; it cannot be slower than one frame</div></div>
+          <span class="value" id="r-cam-shutter-value"></span>
+          <input type="range" class="slider" id="r-cam-shutter" min="0" max="1000" step="1">
+        </div>
+        <div class="row" id="r-cam-ev-row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE706;</span>
+          <div class="row-text"><label for="r-cam-ev">Brightness</label><div class="hint" id="r-cam-ev-hint">Lighter or darker, while exposure is automatic</div></div>
+          <span class="value" id="r-cam-ev-value"></span>
+          <input type="range" class="slider" id="r-cam-ev" data-remote="cam.ev" min="0" max="0" step="1">
+        </div>
+        <div class="row" id="r-cam-wb-row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE790;</span>
+          <div class="row-text"><label for="r-cam-wb">White balance</label><div class="hint" id="r-cam-wb-hint">Fix the colour for the light in the room</div></div>
+          <select class="combo short" id="r-cam-wb" data-remote="cam.wb" data-number></select>
+        </div>
+        <div class="row" id="r-cam-mfocus-row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE72E;</span>
+          <div class="row-text"><label for="r-cam-mfocus">Manual focus</label><div class="hint" id="r-cam-mfocus-hint">Keep focus at a fixed distance</div></div>
+          <input type="checkbox" class="toggle" id="r-cam-mfocus" role="switch">
+        </div>
+        <div class="row" id="r-cam-focusd-row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE71E;</span>
+          <div class="row-text"><label for="r-cam-focusd">Focus distance</label><div class="hint" id="r-cam-focusd-hint"></div></div>
+          <span class="value" id="r-cam-focusd-value"></span>
+          <input type="range" class="slider" id="r-cam-focusd" min="0" max="1000" step="1">
+        </div>
+        <h3 class="sub">More</h3>
         <div class="row" id="torch-row">
           <span class="glyph row-icon" aria-hidden="true">&#xE754;</span>
           <div class="row-text"><label for="r-cam-torch">Torch</label></div>

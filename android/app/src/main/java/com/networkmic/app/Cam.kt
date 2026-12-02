@@ -31,6 +31,7 @@ class CameraSpec(
     private val ranges: List<Range<Int>>,
     val hqNoise: Boolean,
     val hqEdge: Boolean,
+    val manual: ManualSpec,
 ) {
     fun supports(height: Int, rate: Int) =
         (heights[height] ?: 0) >= rate && ranges.any { it.lower == rate && it.upper == rate }
@@ -100,6 +101,7 @@ object Cam {
         if (prefs != null) return
         val p = context.applicationContext.getSharedPreferences("cam", Context.MODE_PRIVATE)
         prefs = p
+        Manual.load(p)
         try {
             findCameras(context.getSystemService(CameraManager::class.java))
         } catch (e: Exception) {
@@ -136,6 +138,7 @@ object Cam {
                 c[CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES]?.contains(
                     CameraCharacteristics.NOISE_REDUCTION_MODE_HIGH_QUALITY) == true,
                 c[CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES]?.contains(CameraCharacteristics.EDGE_MODE_HIGH_QUALITY) == true,
+                ManualSpec.of(c),
             )
             if (isFront) {
                 front = spec

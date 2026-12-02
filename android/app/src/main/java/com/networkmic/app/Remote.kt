@@ -56,6 +56,17 @@ object Remote {
             .put("mirror", Cam.mirror.value)
             .put("rotate", Cam.rotate.value)
             .put("low_light", Cam.lowLight.value)
+        spec?.manual?.let { m ->
+            cam.put("manual_supported", m.sensor)
+                .put("manual", Manual.on.value)
+                .put("iso", Manual.iso.value).put("iso_min", m.isoMin).put("iso_max", m.isoMax)
+                .put("shutter", Manual.shutter.value).put("shutter_min", m.shutterMin)
+                .put("shutter_max", minOf(m.shutterMax, 1_000_000_000L / mode.fps))
+                .put("ev", Manual.ev.value).put("ev_min", m.evMin).put("ev_max", m.evMax).put("ev_step", m.evStep.toDouble())
+                .put("wb", Manual.whiteBalance.value)
+                .put("wbs", JSONArray(m.whiteBalances.map { JSONObject().put("id", it).put("label", ManualSpec.WHITE_BALANCE_NAMES[it]) }))
+                .put("focus", Manual.focus.value.toDouble()).put("focus_max", m.focusMax.toDouble())
+        }
         return JSONObject().put("t", "settings").put("mic", mic).put("cam", cam)
     }
 
@@ -92,6 +103,12 @@ object Remote {
             "cam.mirror" -> (v as? Boolean)?.let { Cam.setMirror(it) }
             "cam.rotate" -> num()?.toInt()?.takeIf { it in listOf(Cam.ROTATE_AUTO, 0, 90, 180, 270) }?.let { Cam.setRotate(it) }
             "cam.low_light" -> (v as? Boolean)?.let { Cam.setLowLight(it) }
+            "cam.manual" -> (v as? Boolean)?.let { Manual.setOn(it) }
+            "cam.iso" -> num()?.let { Manual.setIso(it.toInt(), Cam.spec(mode.front)?.manual) }
+            "cam.shutter" -> num()?.let { Manual.setShutter(it.toLong(), Cam.spec(mode.front)?.manual, mode.fps) }
+            "cam.ev" -> num()?.let { Manual.setEv(it.toInt(), Cam.spec(mode.front)?.manual) }
+            "cam.wb" -> num()?.let { Manual.setWhiteBalance(it.toInt()) }
+            "cam.focus" -> num()?.let { Manual.setFocus(it.toFloat(), Cam.spec(mode.front)?.manual) }
         }
     }
 }

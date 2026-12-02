@@ -248,6 +248,7 @@ function renderRemote(s) {
   }
   $("cam-error").textContent = !cam.permission ? "Allow the camera in CamMic on the phone first" : cam.error || "";
   $("torch-row").classList.toggle("hidden", !cam.has_torch);
+  renderManual(s, cam);
 
   // lens buttons
   const box = $("lens-buttons");
@@ -286,6 +287,86 @@ function renderRemote(s) {
 }
 
 $("reinstall").addEventListener("click", () => invoke("install_webcam"));
+
+// ---------- manual camera controls ----------
+// ISO and shutter move by a constant factor per step; focus is in diopters (1 / metres).
+const logPos = (v, lo, hi) => Math.round(((Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo))) * 1000);
+const logVal = (pos, lo, hi) => Math.exp(Math.log(lo) + (pos / 1000) * (Math.log(hi) - Math.log(lo)));
+const shutterText = (ns) => (ns >= 250e6 ? (ns / 1e9).toFixed(1) + " s" : "1/" + Math.round(1e9 / ns) + " s");
+const focusText = (d) => (d <= 0.01 ? "Infinity" : d < 1 ? (1 / d).toFixed(1) + " m" : Math.round(100 / d) + " cm");
+$("r-cam-iso").addEventListener("input", () => {
+  const c = lastRemote.cam, v = Math.round(logVal($("r-cam-iso").value, c.iso_min, c.iso_max));
+  $("r-cam-iso-value").textContent = v;
+  paintSlider($("r-cam-iso"));
+  setPhone("cam.iso", v);
+});
+$("r-cam-shutter").addEventListener("input", () => {
+  const c = lastRemote.cam, v = Math.round(logVal($("r-cam-shutter").value, c.shutter_min, c.shutter_max));
+  $("r-cam-shutter-value").textContent = shutterText(v);
+  paintSlider($("r-cam-shutter"));
+  setPhone("cam.shutter", v);
+});
+$("r-cam-ev").addEventListener("input", () => {
+  $("r-cam-ev-value").textContent = (($("r-cam-ev").value * lastRemote.cam.ev_step) >= 0 ? "+" : "") + ($("r-cam-ev").value * lastRemote.cam.ev_step).toFixed(1) + " EV";
+});
+$("r-cam-mfocus").addEventListener("change", () => {
+  const live = (lastRemote && lastRemote.focusLive) || 0;
+  setPhone("cam.focus", $("r-cam-mfocus").checked ? live : -1);
+});
+$("r-cam-focusd").addEventListener("input", () => {
+  const c = lastRemote.cam, d = ($("r-cam-focusd").value / 1000) * c.focus_max;
+  $("r-cam-focusd-value").textContent = focusText(d);
+  paintSlider($("r-cam-focusd"));
+  setPhone("cam.focus", d);
+});
+
+function renderManual(s, cam) {
+  const has = (k) => cam[k] !== undefined;
+  const manual = held("cam.manual", cam.manual);
+  const st = s.stats || {};
+  $("r-cam-manual-row").classList.toggle("hidden", !cam.manual_supported);
+  $("r-cam-manual-hint").textContent = manual ? "ISO and shutter speed are yours" :
+    st.iso ? "Automatic now: ISO " + st.iso + ", " + shutterText(st.shutter) : "Set ISO and shutter speed yourself";
+  for (const id of ["r-cam-iso-row", "r-cam-shutter-row"]) $(id).classList.toggle("hidden", !manual);
+  if (manual && has("iso")) {
+    const iso = held("cam.iso", cam.iso), sh = held("cam.shutter", cam.shutter);
+    if (document.activeElement !== $("r-cam-iso")) {
+      $("r-cam-iso").value = logPos(iso, cam.iso_min, cam.iso_max);
+      $("r-cam-iso-value").textContent = iso;
+      paintSlider($("r-cam-iso"));
+    }
+    if (document.activeElement !== $("r-cam-shutter")) {
+      $("r-cam-shutter").value = logPos(Math.min(sh, cam.shutter_max), cam.shutter_min, cam.shutter_max);
+      $("r-cam-shutter-value").textContent = shutterText(sh);
+      paintSlider($("r-cam-shutter"));
+    }
+  }
+  // brightness: only while exposure is automatic
+  const evUsable = !manual && cam.ev_max > cam.ev_min;
+  $("r-cam-ev-row").classList.toggle("hidden", !evUsable);
+  if (evUsable) {
+    $("r-cam-ev").min = cam.ev_min;
+    $("r-cam-ev").max = cam.ev_max;
+    if (document.activeElement !== $("r-cam-ev")) {
+      const ev = held("cam.ev", cam.ev) * cam.ev_step;
+      $("r-cam-ev-value").textContent = (ev >= 0 ? "+" : "") + ev.toFixed(1) + " EV";
+    }
+  }
+  fillOptions($("r-cam-wb"), (cam.wbs || []).map((w) => [w.id, w.label]));
+  $("r-cam-wb-row").classList.toggle("hidden", !cam.wbs || cam.wbs.length < 2);
+  // focus
+  const canFocus = cam.focus_max > 0;
+  const focus = held("cam.focus", cam.focus);
+  lastRemote.focusLive = st.focus || 0;
+  $("r-cam-mfocus-row").classList.toggle("hidden", !canFocus);
+  $("r-cam-focusd-row").classList.toggle("hidden", !canFocus || focus < 0);
+  if (document.activeElement !== $("r-cam-mfocus")) $("r-cam-mfocus").checked = focus >= 0;
+  if (canFocus && focus >= 0 && document.activeElement !== $("r-cam-focusd")) {
+    $("r-cam-focusd").value = Math.round((focus / cam.focus_max) * 1000);
+    $("r-cam-focusd-value").textContent = focusText(focus);
+    paintSlider($("r-cam-focusd"));
+  }
+}
 
 for (const id of ["mute-btn", "mute-btn-2"])
   $(id).addEventListener("click", () => lastRemote && setPhone("mic.muted", !held("mic.muted", lastRemote.mic.muted)));
@@ -407,8 +488,11 @@ function render(s) {
   if (w.result === "") toast("Webcam driver installed");
   const line = videoLine(s);
   $("video-line").textContent = line;
-  $("preview-badge").textContent = line;
-  $("preview-badge").classList.toggle("hidden", !v.active);
+  for (const id of ["preview-badge", "preview-cam-badge"]) {
+    $(id).textContent = line;
+    $(id).classList.toggle("hidden", !v.active);
+  }
+  $("preview-cam-text").textContent = v.active ? "" : line;
   $("preview-text").textContent = v.active ? "" : line;
   renderPhone(s);
   renderRemote(s);

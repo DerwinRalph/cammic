@@ -89,6 +89,19 @@ impl Gpu {
         }
     }
 
+    /// Makes the output `w` x `h` (it follows the phone's resolution).
+    pub fn resize(&mut self, w: u32, h: u32) -> windows::core::Result<()> {
+        if (w, h) == (self.out_w, self.out_h) {
+            return Ok(());
+        }
+        self.output = texture(&self.device, w, h, false)?;
+        self.staging = texture(&self.device, w, h, true)?;
+        self.out_w = w;
+        self.out_h = h;
+        self.proc = None;
+        Ok(())
+    }
+
     fn processor(
         &mut self,
         in_w: u32,

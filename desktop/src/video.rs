@@ -13,8 +13,19 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
+/// The webcam frame when nothing bigger is coming: placeholders, and phones sending 1080p or less.
 pub const W: usize = 1920;
 pub const H: usize = 1080;
+
+/// The 16:9 frame for a picture of this size once upright: 4K for 4K, 1440p for 1440p,
+/// otherwise 1080p (never smaller: programs expect at least that), and never above `max_h`.
+fn frame_size(w: usize, h: usize, turn: u32, max_h: usize) -> (usize, usize) {
+    let (uw, uh) = if turn == 90 || turn == 270 { (h, w) } else { (w, h) };
+    let big = uw.max(uh * 16 / 9);
+    let fh = if big >= 3840 { 2160 } else if big >= 2560 { 1440 } else { 1080 };
+    let fh = fh.min(max_h.max(1080));
+    (fh * 16 / 9, fh)
+}
 const PREVIEW_W: usize = 640;
 const PREVIEW_H: usize = 360;
 const MAX_QUEUE: usize = 12;
@@ -54,7 +65,7 @@ pub struct Video {
     need_key: Box<dyn Fn() + Send + Sync>,
     skips: Mutex<u32>,
     snap_wanted: AtomicBool,
-    snap: Mutex<Option<(Vec<u8>, (usize, usize, usize, usize))>>, // frame, and where the picture is in it
+    snap: Mutex<Option<(Vec<u8>, usize, usize, (usize, usize, usize, usize))>>, // frame, its size, where the picture is
     pub webcam: Arc<Webcam>,
     epoch: Instant,
 }
@@ -138,8 +149,8 @@ impl Video {
         self.snap_wanted.store(true, Ordering::Relaxed);
         for _ in 0..75 {
             std::thread::sleep(Duration::from_millis(20));
-            if let Some((frame, (left, top, w, h))) = self.snap.lock().unwrap().take() {
-                return Some((crate::files::nv12_to_rgb(&frame, W, H, left, top, w, h), w, h));
+            if let Some((frame, fw, fh, (left, top, w, h))) = self.snap.lock().unwrap().take() {
+                return Some((crate::files::nv12_to_rgb(&frame, fw, fh, left, top, w, h), w, h));
             }
         }
         None
@@ -158,7 +169,8 @@ impl Video {
     fn run(self: Arc<Self>) {
         decode::init_thread();
         let mut decoder: Option<Decoder> = None;
-        let mut canvas = blank();
+        let (mut ow, mut oh) = (W, H);
+        let mut canvas = blank(ow, oh);
         let placeholders = Placeholders::load();
         let mut shown: Option<&'static str> = None;
         let mut last_frame = Instant::now() - Duration::from_secs(10);
@@ -212,10 +224,11 @@ impl Video {
                     let msg = *self.message.lock().unwrap();
                     if shown != Some(msg) {
                         shown = Some(msg);
+                        (ow, oh) = (W, H);
                         canvas = placeholders.get(msg);
-                        *self.preview.lock().unwrap() = Some(preview_jpeg(&canvas));
+                        *self.preview.lock().unwrap() = Some(preview_jpeg(&canvas, ow, oh));
                     }
-                    self.webcam.write(&canvas);
+                    self.webcam.write(&canvas, ow, oh);
                 }
                 continue;
             };
@@ -262,11 +275,18 @@ impl Video {
                     // when late, decode but do not draw
                     let turn = *self.turn.lock().unwrap();
                     let mirror = self.mirror.load(Ordering::Relaxed);
+                    let size = frame_size(pw, ph, turn, self.webcam.max_height());
+                    if size != (ow, oh) {
+                        (ow, oh) = size;
+                        canvas = blank(ow, oh);
+                    }
                     match &picture {
-                        Output::Cpu(frame) => compose(frame, turn, mirror, &mut canvas, &mut resizer),
+                        Output::Cpu(frame) => compose(frame, turn, mirror, &mut canvas, ow, oh, &mut resizer),
                         Output::Gpu { texture, index, width, height } => {
                             if let (Some(g), true) = (gpu.as_mut(), true) {
-                                if let Err(e) = g.draw(texture, *index, *width, *height, turn, mirror, &mut canvas) {
+                                let drawn = g.resize(ow as u32, oh as u32)
+                                    .and_then(|_| g.draw(texture, *index, *width, *height, turn, mirror, &mut canvas));
+                                if let Err(e) = drawn {
                                     // the GPU path failed: decode on the CPU from the next key frame
                                     crate::config::log(&format!("GPU drawing failed: {e}"));
                                     gpu = None;
@@ -278,14 +298,14 @@ impl Video {
                             }
                         }
                     }
-                    self.webcam.write(&canvas);
+                    self.webcam.write(&canvas, ow, oh);
                     shown = None;
                     if self.snap_wanted.swap(false, Ordering::Relaxed) {
-                        *self.snap.lock().unwrap() = Some((canvas.clone(), fit(pw, ph, turn)));
+                        *self.snap.lock().unwrap() = Some((canvas.clone(), ow, oh, fit(pw, ph, turn, ow, oh)));
                     }
                     if self.want_preview.load(Ordering::Relaxed) && last_preview.elapsed() > Duration::from_millis(66) {
                         last_preview = Instant::now();
-                        *self.preview.lock().unwrap() = Some(preview_jpeg(&canvas));
+                        *self.preview.lock().unwrap() = Some(preview_jpeg(&canvas, ow, oh));
                     }
                 }
                 last_frame = Instant::now();
@@ -305,19 +325,19 @@ impl Video {
 
 /// Where an upright picture of this size sits in the frame: (left, top, width, height), a pixel
 /// in from each edge so no black bar shows.
-fn fit(w: usize, h: usize, turn: u32) -> (usize, usize, usize, usize) {
+fn fit(w: usize, h: usize, turn: u32, fw: usize, fh: usize) -> (usize, usize, usize, usize) {
     let (uw, uh) = if turn == 90 || turn == 270 { (h, w) } else { (w, h) };
-    let scale = (W as f64 / uw as f64).min(H as f64 / uh as f64);
+    let scale = (fw as f64 / uw as f64).min(fh as f64 / uh as f64);
     let tw = (uw as f64 * scale) as usize / 4 * 4;
     let th = (uh as f64 * scale) as usize / 4 * 4;
-    let (left, top) = ((W - tw) / 4 * 2, (H - th) / 4 * 2);
-    let (cut_x, cut_y) = (if tw < W { 2 } else { 0 }, if th < H { 2 } else { 0 });
+    let (left, top) = ((fw - tw) / 4 * 2, (fh - th) / 4 * 2);
+    let (cut_x, cut_y) = (if tw < fw { 2 } else { 0 }, if th < fh { 2 } else { 0 });
     (left + cut_x, top + cut_y, tw - 2 * cut_x, th - 2 * cut_y)
 }
 
-pub fn blank() -> Vec<u8> {
-    let mut f = vec![128u8; W * H * 3 / 2];
-    f[..W * H].fill(16);
+pub fn blank(w: usize, h: usize) -> Vec<u8> {
+    let mut f = vec![128u8; w * h * 3 / 2];
+    f[..w * h].fill(16);
     f
 }
 
@@ -334,7 +354,7 @@ impl Placeholders {
             files
                 .iter()
                 .map(|(name, png)| {
-                    let mut frame = blank();
+                    let mut frame = blank(W, H);
                     if let Ok(mut reader) = png::Decoder::new(*png).read_info() {
                         let mut buf = vec![0; reader.output_buffer_size()];
                         if let Ok(info) = reader.next_frame(&mut buf) {
@@ -350,17 +370,17 @@ impl Placeholders {
     }
 
     fn get(&self, name: &str) -> Vec<u8> {
-        self.0.iter().find(|(n, _)| *n == name).map(|(_, f)| f.clone()).unwrap_or_else(blank)
+        self.0.iter().find(|(n, _)| *n == name).map(|(_, f)| f.clone()).unwrap_or_else(|| blank(W, H))
     }
 }
 
 /// Draws a decoded frame into the NV12 canvas: upright, fitted, with black bars if needed.
 /// Scaling happens before turning, so the turn handles fewer pixels.
-fn compose(frame: &Frame, turn: u32, mirror: bool, canvas: &mut [u8], resizer: &mut Resizer) {
+fn compose(frame: &Frame, turn: u32, mirror: bool, canvas: &mut [u8], ow: usize, oh: usize, resizer: &mut Resizer) {
     let sideways = turn == 90 || turn == 270;
     let (fw, fh) = (frame.width, frame.height);
     let (uw, uh) = if sideways { (fh, fw) } else { (fw, fh) }; // upright size
-    let scale = (W as f64 / uw as f64).min(H as f64 / uh as f64);
+    let scale = (ow as f64 / uw as f64).min(oh as f64 / uh as f64);
     let tw = ((uw as f64 * scale) as usize / 4 * 4).max(4);
     let th = ((uh as f64 * scale) as usize / 4 * 4).max(4);
     let (rw, rh) = if sideways { (th, tw) } else { (tw, th) }; // scaled, before turning
@@ -379,11 +399,11 @@ fn compose(frame: &Frame, turn: u32, mirror: bool, canvas: &mut [u8], resizer: &
     let y = resize(resizer, y_src, fw, fh, rw, rh, PixelType::U8);
     let uv = resize(resizer, &uv_src[..fw * fh / 2], fw / 2, fh / 2, rw / 2, rh / 2, PixelType::U8x2);
 
-    if (tw, th) != (W, H) {
-        canvas[..W * H].fill(16);
-        canvas[W * H..].fill(128);
+    if (tw, th) != (ow, oh) {
+        canvas[..ow * oh].fill(16);
+        canvas[ow * oh..].fill(128);
     }
-    let (left, top) = ((W - tw) / 4 * 2, (H - th) / 4 * 2);
+    let (left, top) = ((ow - tw) / 4 * 2, (oh - th) / 4 * 2);
     // where an upright pixel (i = row, j = column) comes from in the scaled picture
     let source = |i: usize, j: usize, w: usize, h: usize| -> (usize, usize) {
         let j = if mirror { (if sideways { h } else { w }) - 1 - j } else { j };
@@ -395,9 +415,9 @@ fn compose(frame: &Frame, turn: u32, mirror: bool, canvas: &mut [u8], resizer: &
         }
     };
     let simple = turn == 0 && !mirror;
-    let (y_canvas, uv_canvas) = canvas.split_at_mut(W * H);
+    let (y_canvas, uv_canvas) = canvas.split_at_mut(ow * oh);
     for i in 0..th {
-        let row = &mut y_canvas[(top + i) * W + left..(top + i) * W + left + tw];
+        let row = &mut y_canvas[(top + i) * ow + left..(top + i) * ow + left + tw];
         if simple {
             row.copy_from_slice(&y[i * rw..i * rw + tw]);
         } else {
@@ -409,7 +429,7 @@ fn compose(frame: &Frame, turn: u32, mirror: bool, canvas: &mut [u8], resizer: &
     }
     let (cw, ch, crw, crh) = (tw / 2, th / 2, rw / 2, rh / 2);
     for i in 0..ch {
-        let start = (top / 2 + i) * W + left;
+        let start = (top / 2 + i) * ow + left;
         let row = &mut uv_canvas[start..start + cw * 2];
         if simple {
             row.copy_from_slice(&uv[i * crw * 2..i * crw * 2 + cw * 2]);
@@ -424,14 +444,14 @@ fn compose(frame: &Frame, turn: u32, mirror: bool, canvas: &mut [u8], resizer: &
 }
 
 /// A small RGB JPEG of the canvas for the window (BT.709, limited range).
-fn preview_jpeg(nv12: &[u8]) -> Vec<u8> {
-    let s = W / PREVIEW_W; // 3
+fn preview_jpeg(nv12: &[u8], fw: usize, fh: usize) -> Vec<u8> {
+    let s = fw / PREVIEW_W; // 3 for 1080p, 6 for 4K
     let mut rgb = Vec::with_capacity(PREVIEW_W * PREVIEW_H * 3);
     for py in 0..PREVIEW_H {
         for px in 0..PREVIEW_W {
             let (x, yy) = (px * s, py * s);
-            let luma = (nv12[yy * W + x] as i32 - 16) * 298;
-            let c = W * H + (yy / 2) * W + (x / 2) * 2;
+            let luma = (nv12[yy * fw + x] as i32 - 16) * 298;
+            let c = fw * fh + (yy / 2) * fw + (x / 2) * 2;
             let (u, v) = (nv12[c] as i32 - 128, nv12[c + 1] as i32 - 128);
             for value in [luma + 459 * v, luma - 55 * u - 136 * v, luma + 541 * u] {
                 rgb.push(((value >> 8).clamp(0, 255)) as u8);
@@ -468,27 +488,27 @@ mod tests {
     #[test]
     fn fits_and_turns() {
         let mut r = Resizer::new();
-        let mut c = blank();
-        compose(&frame(1280, 720), 0, false, &mut c, &mut r);
+        let mut c = blank(W, H);
+        compose(&frame(1280, 720), 0, false, &mut c, W, H, &mut r);
         assert_eq!(bright_corner(&c, 0, 0, W, H), (true, false, false, false));
-        compose(&frame(1280, 720), 180, false, &mut c, &mut r);
+        compose(&frame(1280, 720), 180, false, &mut c, W, H, &mut r);
         assert_eq!(bright_corner(&c, 0, 0, W, H), (false, false, false, true));
-        compose(&frame(1280, 720), 0, true, &mut c, &mut r);
+        compose(&frame(1280, 720), 0, true, &mut c, W, H, &mut r);
         assert_eq!(bright_corner(&c, 0, 0, W, H), (false, true, false, false));
         // sideways: a 1920x1080 sensor picture turned upright is 608x1080 in the middle
-        compose(&frame(1920, 1080), 90, false, &mut c, &mut r);
+        compose(&frame(1920, 1080), 90, false, &mut c, W, H, &mut r);
         let (left, right) = ((W - 608) / 2, (W + 608) / 2);
         assert_eq!(bright_corner(&c, left, 0, right, H), (false, true, false, false));
         assert!(c[540 * W + 100] < 30, "black bars at the sides");
-        compose(&frame(1920, 1080), 270, false, &mut c, &mut r);
+        compose(&frame(1920, 1080), 270, false, &mut c, W, H, &mut r);
         assert_eq!(bright_corner(&c, left, 0, right, H), (false, false, true, false));
     }
 
     #[test]
     fn four_k_is_scaled_down() {
         let mut r = Resizer::new();
-        let mut c = blank();
-        compose(&frame(3840, 2160), 0, false, &mut c, &mut r);
+        let mut c = blank(W, H);
+        compose(&frame(3840, 2160), 0, false, &mut c, W, H, &mut r);
         assert_eq!(bright_corner(&c, 0, 0, W, H), (true, false, false, false));
     }
 
@@ -505,8 +525,8 @@ mod tests {
             let tex = gpu.upload(&f.nv12, w as u32, h as u32).unwrap();
             for turn in [0, 90, 180, 270] {
                 for mirror in [false, true] {
-                    let (mut a, mut b) = (blank(), blank());
-                    compose(&f, turn, mirror, &mut a, &mut r);
+                    let (mut a, mut b) = (blank(W, H), blank(W, H));
+                    compose(&f, turn, mirror, &mut a, W, H, &mut r);
                     gpu.draw(&tex, 0, w as u32, h as u32, turn, mirror, &mut b).unwrap();
                     let sideways = turn == 90 || turn == 270;
                     let width = if sideways { (H * H / W) / 4 * 4 } else { W };
@@ -523,8 +543,23 @@ mod tests {
     }
 
     #[test]
+    fn frame_follows_the_phone() {
+        assert_eq!(frame_size(3840, 2160, 0, 2160), (3840, 2160));
+        assert_eq!(frame_size(3840, 2160, 90, 2160), (3840, 2160));
+        assert_eq!(frame_size(3840, 2160, 0, 1080), (1920, 1080)); // older driver
+        assert_eq!(frame_size(2560, 1440, 0, 2160), (2560, 1440));
+        assert_eq!(frame_size(1920, 1080, 0, 2160), (1920, 1080));
+        assert_eq!(frame_size(1280, 720, 0, 2160), (1920, 1080));
+        // and a 4K picture drawn into a 4K frame keeps its corner
+        let mut r = Resizer::new();
+        let mut c = blank(3840, 2160);
+        compose(&frame(3840, 2160), 0, false, &mut c, 3840, 2160, &mut r);
+        assert!(c[10 * 3840 + 10] > 128 && c[2150 * 3840 + 3830] < 128);
+    }
+
+    #[test]
     fn preview_is_a_jpeg() {
-        let j = preview_jpeg(&blank());
+        let j = preview_jpeg(&blank(W, H), W, H);
         assert_eq!(&j[..2], &[0xFF, 0xD8]);
     }
 }

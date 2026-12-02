@@ -225,6 +225,23 @@ fn selftest(ip: &str) {
     // Auto level on: its gain must reach the PC
     rx.send(json!({"t": "set", "k": "mic.auto_level", "v": true}));
     wait("Auto level's gain arrives live", 10, &|s| s["auto_gain"].is_number());
+    // manual camera settings from the PC
+    let cam = rx.status()["remote"]["cam"].clone();
+    if cam["manual_supported"] == true {
+        let iso = cam["iso_min"].as_i64().unwrap_or(100) * 2;
+        rx.send(json!({"t": "set", "k": "cam.manual", "v": true}));
+        rx.send(json!({"t": "set", "k": "cam.iso", "v": iso}));
+        wait("PC sets manual ISO", 10, &|s| s["remote"]["cam"]["manual"] == true && s["remote"]["cam"]["iso"].as_i64() == Some(iso));
+        wait("the camera uses that ISO", 10, &|s| s["stats"]["iso"].as_i64() == Some(iso));
+        rx.send(json!({"t": "set", "k": "cam.manual", "v": false}));
+    } else {
+        println!("SKIP manual ISO: this camera has no manual sensor controls");
+    }
+    if cam["wbs"].as_array().map(|a| a.len() > 1).unwrap_or(false) {
+        rx.send(json!({"t": "set", "k": "cam.wb", "v": 5}));
+        wait("PC sets white balance", 10, &|s| s["remote"]["cam"]["wb"] == 5);
+        rx.send(json!({"t": "set", "k": "cam.wb", "v": 1}));
+    }
     println!("REMOTE {}", rx.status()["remote"]["cam"]);
     // snapshot and a short sound sample
     match rx.video.snapshot() {

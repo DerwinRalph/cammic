@@ -429,9 +429,27 @@ class CameraEngine(
             }
             set(CaptureRequest.CONTROL_ZOOM_RATIO, Cam.zoom.value.coerceIn(spec.minZoom, spec.maxZoom))
             set(CaptureRequest.CONTROL_AE_LOCK, Cam.exposureLock.value)
+            // manual settings: white balance and exposure compensation always; ISO and shutter in manual mode
+            val m = spec.manual
+            set(CaptureRequest.CONTROL_AWB_MODE, Manual.whiteBalance.value)
+            if (Manual.on.value && m.sensor) {
+                val frame = 1_000_000_000L / mode.fps
+                set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF)
+                set(CaptureRequest.SENSOR_SENSITIVITY, Manual.iso.value.coerceIn(m.isoMin, m.isoMax))
+                set(CaptureRequest.SENSOR_EXPOSURE_TIME, Manual.shutter.value.coerceIn(m.shutterMin, minOf(m.shutterMax, frame)))
+                set(CaptureRequest.SENSOR_FRAME_DURATION, frame)
+            } else if (m.evMax > m.evMin) {
+                set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, Manual.ev.value.coerceIn(m.evMin, m.evMax))
+            }
             if (spec.hasTorch) set(CaptureRequest.FLASH_MODE,
                 if (Cam.torch.value) CameraMetadata.FLASH_MODE_TORCH else CameraMetadata.FLASH_MODE_OFF)
             val point = Cam.focusPoint.value
+            if (Manual.focus.value >= 0f && spec.manual.focusMax > 0f) {
+                // manual focus: a fixed distance, and taps on the preview do not refocus
+                set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_OFF)
+                set(CaptureRequest.LENS_FOCUS_DISTANCE, Manual.focus.value.coerceIn(0f, spec.manual.focusMax))
+                return@apply
+            }
             if (point != null || Cam.focusLock.value) set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_AUTO)
             if (point != null) {
                 val area = arrayOf(region(point, spec))
@@ -478,6 +496,9 @@ class CameraEngine(
     private val capture = object : CameraCaptureSession.CaptureCallback() {
         override fun onCaptureCompleted(s: CameraCaptureSession, r: CaptureRequest, t: TotalCaptureResult) {
             activeLens = t[CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID]
+            t[CaptureResult.SENSOR_SENSITIVITY]?.let { Manual.liveIso = it }
+            t[CaptureResult.SENSOR_EXPOSURE_TIME]?.let { Manual.liveShutter = it }
+            t[CaptureResult.LENS_FOCUS_DISTANCE]?.let { Manual.liveFocus = it }
         }
     }
 

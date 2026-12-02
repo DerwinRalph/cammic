@@ -10,4 +10,5 @@ pc/.venv/
 /CamMic.exe
 /CamMic-new.exe
 /CamMic-update.exe
+/CamMic-latest.exe
 /Test recodings/

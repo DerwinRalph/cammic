@@ -40,10 +40,12 @@ static std::atomic<long> g_objects;
 
 // ---------- frames in shared memory ----------
 
-static const UINT32 FRAME_W = 1920, FRAME_H = 1080;
-static const size_t FRAME_BYTES = FRAME_W * FRAME_H * 3 / 2;  // NV12
+// Frames are NV12 of any even size up to 4K; each slot records its own size.
+static const UINT32 FRAME_W = 1920, FRAME_H = 1080;           // the size NMCam_Write takes
+static const UINT32 MAX_W = 3840, MAX_H = 2160;
+static const size_t SLOT_BYTES = (size_t)MAX_W * MAX_H * 3 / 2;
 static const UINT32 SLOTS = 3;
-static const UINT32 FRAME_MAGIC = 0x314D434E;                 // "NCM1"
+static const UINT32 FRAME_MAGIC = 0x324D434E;                 // "NCM2"
 static const ULONGLONG STALE_MS = 1000;
 
 struct FrameHeader {
@@ -51,8 +53,9 @@ struct FrameHeader {
     volatile LONG latest;         // slot holding the newest complete frame
     volatile LONG64 writtenAt;    // GetTickCount64 when it was written, 0 = never
     volatile LONG64 requestedAt;  // GetTickCount64 when a program last asked for a frame
+    volatile LONG size[SLOTS];    // width << 16 | height of each slot
 };
-static const size_t SHARED_BYTES = 4096 + FRAME_BYTES * SLOTS;
+static const size_t SHARED_BYTES = 4096 + SLOT_BYTES * SLOTS;
 
 class SharedFrames {
 public:
@@ -61,7 +64,7 @@ public:
     // create: the service side. Otherwise succeeds only once the service side exists.
     bool Open(bool create) {
         if (view_) return true;
-        const wchar_t* name = L"Global\\NetworkCameraFrames";
+        const wchar_t* name = L"Global\\CamMicFrames2";      // new name: the layout changed for 4K
         if (create) {
             // SYSTEM, administrators, LocalService and the logged-on user.
             PSECURITY_DESCRIPTOR sd = nullptr;
@@ -93,47 +96,71 @@ public:
 
     FrameHeader* Header() { return (FrameHeader*)view_; }
 
-    void Write(const BYTE* nv12) {
+    void Write(const BYTE* nv12, UINT32 w, UINT32 h) {
         LONG slot = (LONG)(((ULONG)Header()->latest + 1) % SLOTS);
-        memcpy(Slot(slot), nv12, FRAME_BYTES);
+        memcpy(Slot(slot), nv12, (size_t)w * h * 3 / 2);
+        InterlockedExchange(&Header()->size[slot], (LONG)(w << 16 | h));
         InterlockedExchange(&Header()->latest, slot);
         InterlockedExchange64(&Header()->writtenAt, (LONG64)GetTickCount64());
     }
 
-    // The newest frame, or nullptr when the app is not sending any.
-    const BYTE* Latest() {
+    // The newest frame and its size, or nullptr when the app is not sending any.
+    const BYTE* Latest(UINT32* w, UINT32* h) {
         LONG64 at = InterlockedCompareExchange64(&Header()->writtenAt, 0, 0);
         if (!at || GetTickCount64() - (ULONGLONG)at > STALE_MS) return nullptr;
-        return Slot((ULONG)Header()->latest % SLOTS);   // never trust an index from shared memory
+        ULONG slot = (ULONG)Header()->latest % SLOTS;    // never trust an index from shared memory
+        ULONG size = (ULONG)Header()->size[slot];
+        *w = size >> 16;
+        *h = size & 0xFFFF;
+        if (*w < 2 || *h < 2 || *w > MAX_W || *h > MAX_H || (*w & 1) || (*h & 1)) return nullptr;
+        return Slot((LONG)slot);
     }
 
 private:
-    BYTE* Slot(LONG i) { return view_ + 4096 + FRAME_BYTES * i; }
+    BYTE* Slot(LONG i) { return view_ + 4096 + SLOT_BYTES * i; }
     HANDLE map_ = nullptr;
     BYTE* view_ = nullptr;
 };
 
-// Scales an NV12 frame into a locked buffer (nearest neighbour; a plain copy at full size).
-static void CopyNv12(const BYTE* src, BYTE* dst, LONG pitch, UINT32 w, UINT32 h) {
-    const BYTE* srcUv = src + FRAME_W * FRAME_H;
+// Scales an NV12 frame (sw x sh) into a locked buffer (w x h): a plain copy at the same size,
+// an average of each 2x2 block at exactly half size (4K to 1080p), nearest neighbour otherwise.
+static void CopyNv12(const BYTE* src, UINT32 sw, UINT32 sh, BYTE* dst, LONG pitch, UINT32 w, UINT32 h) {
+    const BYTE* srcUv = src + (size_t)sw * sh;
     BYTE* dstUv = dst + (ptrdiff_t)pitch * h;
-    if (w == FRAME_W && h == FRAME_H) {
-        for (UINT32 y = 0; y < h; y++) memcpy(dst + (ptrdiff_t)pitch * y, src + (size_t)FRAME_W * y, w);
-        for (UINT32 y = 0; y < h / 2; y++) memcpy(dstUv + (ptrdiff_t)pitch * y, srcUv + (size_t)FRAME_W * y, w);
+    if (w == sw && h == sh) {
+        for (UINT32 y = 0; y < h; y++) memcpy(dst + (ptrdiff_t)pitch * y, src + (size_t)sw * y, w);
+        for (UINT32 y = 0; y < h / 2; y++) memcpy(dstUv + (ptrdiff_t)pitch * y, srcUv + (size_t)sw * y, w);
+        return;
+    }
+    if (sw == 2 * w && sh == 2 * h) {
+        for (UINT32 y = 0; y < h; y++) {
+            const BYTE* a = src + (size_t)sw * (2 * y);
+            const BYTE* b = a + sw;
+            BYTE* d = dst + (ptrdiff_t)pitch * y;
+            for (UINT32 x = 0; x < w; x++) d[x] = (BYTE)((a[2 * x] + a[2 * x + 1] + b[2 * x] + b[2 * x + 1] + 2) >> 2);
+        }
+        for (UINT32 y = 0; y < h / 2; y++) {
+            const BYTE* a = srcUv + (size_t)sw * (2 * y);
+            const BYTE* b = a + sw;
+            BYTE* d = dstUv + (ptrdiff_t)pitch * y;
+            for (UINT32 x = 0; x < w / 2; x++)
+                for (int c = 0; c < 2; c++)
+                    d[2 * x + c] = (BYTE)((a[4 * x + c] + a[4 * x + 2 + c] + b[4 * x + c] + b[4 * x + 2 + c] + 2) >> 2);
+        }
         return;
     }
     std::vector<UINT32> map(w);
-    for (UINT32 x = 0; x < w; x++) map[x] = x * FRAME_W / w;
+    for (UINT32 x = 0; x < w; x++) map[x] = x * sw / w;
     for (UINT32 y = 0; y < h; y++) {
-        const BYTE* s = src + (size_t)FRAME_W * (y * FRAME_H / h);
+        const BYTE* s = src + (size_t)sw * ((size_t)y * sh / h);
         BYTE* d = dst + (ptrdiff_t)pitch * y;
         for (UINT32 x = 0; x < w; x++) d[x] = s[map[x]];
     }
     for (UINT32 y = 0; y < h / 2; y++) {
-        const BYTE* s = srcUv + (size_t)FRAME_W * (y * (FRAME_H / 2) / (h / 2));
+        const BYTE* s = srcUv + (size_t)sw * ((size_t)y * (sh / 2) / (h / 2));
         BYTE* d = dstUv + (ptrdiff_t)pitch * y;
         for (UINT32 x = 0; x < w / 2; x++) {
-            UINT32 sx = x * (FRAME_W / 2) / (w / 2) * 2;
+            UINT32 sx = x * (sw / 2) / (w / 2) * 2;
             d[2 * x] = s[sx];
             d[2 * x + 1] = s[sx + 1];
         }
@@ -179,7 +206,9 @@ public:
         attributes_->SetUINT32(MF_DEVICESTREAM_FRAMESERVER_SHARED, 1);
         attributes_->SetUINT32(MF_DEVICESTREAM_ATTRIBUTE_FRAMESOURCE_TYPES, MFFrameSourceTypes_Color);
 
-        static const UINT32 modes[][3] = { {1920, 1080, 30}, {1920, 1080, 60}, {1280, 720, 30}, {1280, 720, 60}, {640, 360, 30} };
+        // 1080p30 first: what programs pick unless asked for more
+        static const UINT32 modes[][3] = { {1920, 1080, 30}, {1920, 1080, 60}, {3840, 2160, 30}, {2560, 1440, 30},
+                                           {1280, 720, 30}, {1280, 720, 60}, {640, 360, 30} };
         std::vector<ComPtr<IMFMediaType>> types;
         for (auto& m : modes) {
             ComPtr<IMFMediaType> t;
@@ -375,11 +404,12 @@ private:
         RETURN_IF_FAILED(b2d->Lock2DSize(MF2DBuffer_LockFlags_Write, &scan, &pitch, &start, &length));
         bool open = frames_.Open(true);
         const BYTE* frame = nullptr;
+        UINT32 sw = 0, sh = 0;
         if (open) {
             InterlockedExchange64(&frames_.Header()->requestedAt, (LONG64)GetTickCount64());
-            frame = frames_.Latest();
+            frame = frames_.Latest(&sw, &sh);
         }
-        if (frame) CopyNv12(frame, scan, pitch, width_, height_);
+        if (frame) CopyNv12(frame, sw, sh, scan, pitch, width_, height_);
         else DrawPattern(scan, pitch, width_, height_, count_);
         b2d->Unlock2D();
         DWORD full = 0;
@@ -712,9 +742,17 @@ extern "C" __declspec(dllexport) void __stdcall NMCam_Stop() {
 
 // Publishes one 1920x1080 NV12 frame. S_FALSE: no program is using the camera yet.
 extern "C" __declspec(dllexport) HRESULT __stdcall NMCam_Write(const BYTE* nv12, UINT32 bytes) {
-    if (!nv12 || bytes != FRAME_BYTES) return E_INVALIDARG;
+    if (!nv12 || bytes != FRAME_W * FRAME_H * 3 / 2) return E_INVALIDARG;
     if (!g_frames.Open(false)) return S_FALSE;
-    g_frames.Write(nv12);
+    g_frames.Write(nv12, FRAME_W, FRAME_H);
+    return S_OK;
+}
+
+// Publishes one NV12 frame of any even size up to 3840x2160.
+extern "C" __declspec(dllexport) HRESULT __stdcall NMCam_WriteSized(const BYTE* nv12, UINT32 w, UINT32 h) {
+    if (!nv12 || w < 2 || h < 2 || w > MAX_W || h > MAX_H || (w & 1) || (h & 1)) return E_INVALIDARG;
+    if (!g_frames.Open(false)) return S_FALSE;
+    g_frames.Write(nv12, w, h);
     return S_OK;
 }
 

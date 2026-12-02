@@ -109,7 +109,68 @@ fun CameraCard() {
                 Chip("Auto", rotate == Cam.ROTATE_AUTO) { Cam.setRotate(Cam.ROTATE_AUTO) }
                 for (d in listOf(0, 90, 180, 270)) Chip("$d°", rotate == d) { Cam.setRotate(d) }
             }
+            ManualControls(spec, mode)
             Text("Tap the preview to focus.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/** A slider that moves by a constant factor per step, for ISO and shutter speed. */
+@Composable
+private fun LogSlider(value: Double, min: Double, max: Double, enabled: Boolean, onChange: (Double) -> Unit) {
+    Slider(
+        value = ln(value.coerceIn(min, max)).toFloat(),
+        onValueChange = { onChange(exp(it.toDouble())) },
+        valueRange = ln(min).toFloat()..ln(max).toFloat(),
+        enabled = enabled,
+    )
+}
+
+@Composable
+private fun ManualControls(spec: CameraSpec?, mode: VideoMode) {
+    val m = spec?.manual ?: return
+    val on by Manual.on.collectAsState()
+    val iso by Manual.iso.collectAsState()
+    val shutter by Manual.shutter.collectAsState()
+    val ev by Manual.ev.collectAsState()
+    val wb by Manual.whiteBalance.collectAsState()
+    val focus by Manual.focus.collectAsState()
+
+    if (m.sensor) {
+        Chips("Exposure") {
+            Chip("Automatic", !on) { Manual.setOn(false) }
+            Chip("Manual", on) { Manual.setOn(true) }
+        }
+        if (on) {
+            Text("ISO  $iso", style = MaterialTheme.typography.labelLarge)
+            LogSlider(iso.toDouble(), m.isoMin.toDouble(), m.isoMax.toDouble(), true) { Manual.setIso(it.toInt(), m) }
+            val longest = minOf(m.shutterMax, 1_000_000_000L / mode.fps)
+            Text("Shutter  ${Manual.shutterText(shutter)}", style = MaterialTheme.typography.labelLarge)
+            LogSlider(shutter.toDouble(), m.shutterMin.toDouble(), longest.toDouble(), true) { Manual.setShutter(it.toLong(), m, mode.fps) }
+        }
+    }
+    if (!on && m.evMax > m.evMin) {
+        Text("Brightness  %+.1f EV".format(ev * m.evStep), style = MaterialTheme.typography.labelLarge)
+        Slider(
+            value = ev.toFloat(),
+            onValueChange = { Manual.setEv(Math.round(it), m) },
+            valueRange = m.evMin.toFloat()..m.evMax.toFloat(),
+            steps = (m.evMax - m.evMin - 1).coerceAtLeast(0),
+        )
+    }
+    if (m.whiteBalances.size > 1) {
+        Chips("White balance") {
+            for (id in m.whiteBalances) Chip(ManualSpec.WHITE_BALANCE_NAMES[id] ?: "?", wb == id) { Manual.setWhiteBalance(id) }
+        }
+    }
+    if (m.focusMax > 0f) {
+        Chips("Focus") {
+            Chip("Automatic", focus < 0f) { Manual.setFocus(-1f, m) }
+            Chip("Manual", focus >= 0f) { if (focus < 0f) Manual.setFocus(Manual.liveFocus.coerceAtLeast(0f), m) }
+        }
+        if (focus >= 0f) {
+            Text("Focus at  ${Manual.focusText(focus)}", style = MaterialTheme.typography.labelLarge)
+            Slider(value = focus, onValueChange = { Manual.setFocus(it, m) }, valueRange = 0f..m.focusMax)
         }
     }
 }

@@ -41,12 +41,14 @@ type StartFn = unsafe extern "C" fn() -> i32;
 type StopFn = unsafe extern "C" fn();
 type WriteFn = unsafe extern "C" fn(*const u8, u32) -> i32;
 type InUseFn = unsafe extern "C" fn() -> i32;
+type WriteSizedFn = unsafe extern "C" fn(*const u8, u32, u32) -> i32;
 
 struct Loaded {
     _lib: libloading::Library,
     start: StartFn,
     stop: StopFn,
     write: WriteFn,
+    write_sized: Option<WriteSizedFn>, // drivers before 4K output lack it
     in_use: InUseFn,
 }
 
@@ -103,10 +105,32 @@ impl Webcam {
         self.0.lock().unwrap().lib = None;
     }
 
-    pub fn write(&self, nv12: &[u8]) {
+    /// One NV12 frame of `width` x `height`. Older drivers only take 1920x1080.
+    pub fn write(&self, nv12: &[u8], width: usize, height: usize) {
         let w = self.0.lock().unwrap();
-        if w.started {
-            unsafe { (w.lib.as_ref().unwrap().write)(nv12.as_ptr(), nv12.len() as u32) };
+        if !w.started {
+            return;
+        }
+        let lib = w.lib.as_ref().unwrap();
+        unsafe {
+            match lib.write_sized {
+                Some(f) => {
+                    f(nv12.as_ptr(), width as u32, height as u32);
+                }
+                None if (width, height) == (1920, 1080) => {
+                    (lib.write)(nv12.as_ptr(), nv12.len() as u32);
+                }
+                None => {}
+            }
+        }
+    }
+
+    /// The largest frame the installed driver takes.
+    pub fn max_height(&self) -> usize {
+        match self.0.lock().unwrap().lib.as_ref() {
+            Some(l) if l.write_sized.is_some() => 2160,
+            Some(_) => 1080,
+            None => 2160, // not loaded yet: decide once it is
         }
     }
 
@@ -131,6 +155,7 @@ unsafe fn load(path: &std::path::Path) -> Result<Loaded, libloading::Error> {
         stop: *lib.get::<StopFn>(b"NMCam_Stop\0")?,
         write: *lib.get::<WriteFn>(b"NMCam_Write\0")?,
         in_use: *lib.get::<InUseFn>(b"NMCam_InUse\0")?,
+        write_sized: lib.get::<WriteSizedFn>(b"NMCam_WriteSized\0").ok().map(|f| *f),
         _lib: lib,
     })
 }

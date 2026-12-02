@@ -1,57 +1,82 @@
 # CamMic
 
-Use an Android phone as a microphone for a Windows PC over Wi-Fi.
+Use your Android phone as a **microphone and webcam for your Windows PC**, over Wi-Fi.
 
-- `CamMic.apk` — the phone app (source in `android/`)
-- `CamMic.exe` — the Windows receiver (source in `pc/network_mic.py`)
+- **`CamMic.apk`**: the phone app (source in `android/`)
+- **`CamMic.exe`**: the Windows app, a single 6 MB file with nothing else to install (source in `desktop/`)
 
-Download both from the repository's Releases page.
+Download both from the [Releases](../../releases) page.
 
-## One-time setup
+## Features
 
-1. **PC: install VB-CABLE** from https://vb-audio.com/Cable/ (free) and reboot if it asks.
-   Windows has no way for a normal program to appear as a microphone; the virtual cable is
-   the piece that does that. The receiver plays the phone's audio into "CABLE Input", and
-   other programs record it from "CABLE Output".
-2. **Phone: install `CamMic.apk`** (copy it over and open it; allow installing from that source).
+**Microphone**
+- The phone's own multi-mic **noise removal**, which takes out fans and room noise, close up or across the room
+- **Auto level** keeps your voice at a steady volume whether you are near or far, without turning up the room in pauses
+- Sensitivity from −20 to +30 dB, a limiter so loud words never clip, and a choice of phone mic, wired headset or USB mic
+- **Mute** from the phone, the PC window or the tray icon. Nothing recorded leaves the phone while muted.
 
-## Every time
+**Camera**
+- Every lens the phone offers (on a Galaxy S25: 0.6×, 1×, 3× and front) with smooth zoom
+- **720p, 1080p, 1440p and 4K**, 30 or 60 fps, H.264 or HEVC, 2–80 Mbps or automatic bitrate
+- Shows up in Windows as a webcam called **CamMic**: works in Meet, Zoom, Teams, OBS and the Camera app, at up to 4K
+- **Manual controls**: ISO, shutter speed, white balance, focus distance, brightness, focus and exposure locks
+- Low light boost, torch, mirror, rotation, and tap-to-focus on the phone
+- Decoding and scaling on the PC's graphics card
 
-1. PC: double-click `CamMic.exe`. It selects "CABLE Input" by itself when VB-CABLE is installed.
-2. Phone: open CamMic and press **Start**. Both must be on the same Wi-Fi.
-3. First time only: the phone asks whether to allow this PC. Tap **Allow**.
-4. In Discord / OBS / Windows sound settings, choose **CABLE Output** as the microphone.
+**Windows app**
+- Native Windows 11 look, light or dark like Windows
+- **Every phone setting can be changed from the PC**, and changes show on both
+- Live preview with resolution, frame rate, bitrate, delay and GPU time
+- Phone status: battery, temperature, Wi-Fi signal, ping, lost packets
+- Snapshots (right-click the preview), 15-second sound samples, lip-sync delay
+- Lives in the tray when minimized; **Disconnect** and **Mute** from the tray menu
 
-Minimizing the receiver hides it in the notification area (tray) and it keeps running;
-click the tray icon to bring it back. The X button quits it.
+**Private by design**
+- Pairing with a 6-digit code that both screens must show. Matching codes prove nobody is in between.
+- Everything is encrypted (P-256 key exchange, AES-256-GCM) with fresh keys on every connection.
+- Nothing goes through the internet: phone and PC talk directly on your Wi-Fi.
 
-If the PC keeps saying "Searching", type the address shown on the phone ("This phone: …")
-into the receiver's *Phone IP* box and press Set. Guest Wi-Fi networks and "AP isolation"
-on the router block phone-to-PC traffic entirely.
+## Requirements
 
-## Phone controls
+- **PC:** Windows 11, 64-bit. The webcam needs Windows 11 (the microphone part may run on Windows 10, but that is untested).
+  "N" editions of Windows need the free Media Feature Pack.
+- **Phone:** Android 12 or newer. HEVC needs Microsoft's HEVC Video Extensions on the PC; H.264 works everywhere.
+- **Microphone in other apps:** [VB-CABLE](https://vb-audio.com/Cable/) (free). Windows does not let ordinary
+  programs add a microphone, so CamMic plays the phone's sound into "CABLE Input" and other apps record
+  from "CABLE Output".
+- Phone and PC on the **same Wi-Fi**. Guest networks and "AP isolation" block phone-to-PC traffic.
 
-- **Mute** — the big round button, or the Mute action on the notification. Nothing recorded leaves the phone while muted.
-- **Sensitivity** — −20 to +30 dB, with Low / Normal / High / Boost presets, or **Auto level** to let the app hold your voice at a steady volume. A limiter stops boosted audio from crackling.
-- **Microphone** — Auto, or a specific phone mic (bottom, top/back), wired headset or USB mic.
-- **Sound processing** — *Voice call* (echo cancelling and noise suppression, close to the phone),
-  *Distance* (an arm's length away), *Standard*, or *Raw*.
-  *Act like a phone call* (off by default) may be needed for Samsung's Mic mode tile, but makes
-  other apps' media much quieter while the mic is on.
+## Setup (once)
 
-## Building
+1. **PC:** install VB-CABLE and restart if it asks.
+2. **Phone:** copy `CamMic.apk` to it and open it to install (allow installs from that source).
+3. **PC:** run `CamMic.exe`. On the **Camera** page, click **Install driver** and accept the Windows prompt.
+4. **Phone:** open CamMic and press **Start**. On the PC, press **Pair**, check that both screens show
+   the same code, then confirm on both.
 
-- Phone: open `android/` in Android Studio, or run `gradlew.bat assembleDebug` there with
-  `JAVA_HOME` set to Android Studio's `jbr` folder. If Gradle fails with "Unable to establish
-  loopback connection", set
-  `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir="<any folder on D:>"` first.
-- PC: `pc/CamMic.bat` runs the receiver from source (needs Python 3; it creates `pc/.venv` on first run).
-  To rebuild the exe, from `pc/`:
-  `.venv\Scripts\python -m PyInstaller --onefile --windowed --name CamMic --icon "%CD%\icon.ico" --add-data "%CD%\icon.ico;." --hidden-import pystray._win32 --distpath .. --workpath build --specpath build network_mic.py`
+## Every day
+
+1. Run `CamMic.exe` on the PC and press **Start** in CamMic on the phone. They connect by themselves.
+2. In other apps, choose **CABLE Output** as the microphone and **CamMic** as the camera.
+
+If the PC keeps searching, type the address the phone shows ("This phone: …") into
+**Connection → Phone IP address**.
+
+## Building from source
+
+- **Webcam driver** (`vcam/`): run `vcam\build.bat` (needs the Microsoft C++ Build Tools). Do this first:
+  the Windows app includes the driver it builds.
+- **Windows app** (`desktop/`): `cargo build --release` (Rust, plus the WebView2 that comes with Windows 11).
+  The result is `desktop\target\release\cammic.exe`.
+- **Phone app** (`android/`): `gradlew.bat assembleRelease`, or open the folder in Android Studio. Release
+  builds are signed only when `%USERPROFILE%\.cammic\signing.properties` exists (`storeFile`, `storePassword`,
+  `keyAlias`, `keyPassword`); otherwise use `assembleDebug`.
+- **Tests:** `cargo test` in `desktop/`, `gradlew.bat testDebugUnitTest` in `android/`, and
+  `desktop/tests/emulator_test.py` for an end-to-end run against the phone app on an Android emulator.
 
 ## How it works
 
-The phone listens on UDP port 50555. The PC finds it with a broadcast, then says hello once a
-second; the phone streams 48 kHz mono 16-bit audio back in 10 ms packets to an approved PC.
-Because the PC starts the conversation, Windows Firewall needs no rule. The audio is not
-encrypted, so use it on a network you trust.
+The PC finds the phone with a broadcast on port 50555, then opens an encrypted connection to it. Sound
+travels as 10 ms UDP packets (48 kHz mono); video travels over the encrypted connection as H.264 or HEVC
+frames, which the PC decodes on its graphics card and hands to the CamMic webcam driver, a user-mode
+Media Foundation virtual camera. Because the PC starts every conversation, Windows Firewall needs no rule.

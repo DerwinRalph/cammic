@@ -24,4 +24,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "CamMic"
 include(":app")
-include(":probe")

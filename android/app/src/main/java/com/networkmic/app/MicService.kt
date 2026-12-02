@@ -46,7 +46,7 @@ import kotlin.math.pow
 
 /**
  * Records the microphone and streams it to the PC that says hello.
- * The wire protocol is described at the top of pc/network_mic.py and pc/secure.py.
+ * The wire protocol is described in desktop/src/receiver.rs and desktop/src/secure.rs.
  */
 class MicService : Service() {
     companion object {

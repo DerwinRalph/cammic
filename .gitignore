@@ -1,14 +1,5 @@
-# Built binaries are published as GitHub release assets
-/NetworkMic.apk
-/NetworkMic.exe
-/NetworkMicProbe.apk
+# Built apps are published as GitHub release assets
+/CamMic.exe
+/CamMic.apk
 
 build/
-__pycache__/
-pc/.venv/
-/CamMic.apk
-/CamMic.exe
-/CamMic-new.exe
-/CamMic-update.exe
-/CamMic-latest.exe
-/Test recodings/

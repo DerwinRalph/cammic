@@ -1,7 +1,0 @@
-sounddevice
-numpy
-pystray
-pillow
-cryptography
-av
-sv-ttk

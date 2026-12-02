@@ -28,7 +28,7 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * Phone half of pairing and encryption. The messages and the reasons for them are described
- * at the top of pc/secure.py. Plain JVM code, so it can be tested without a phone.
+ * at the top of desktop/src/secure.rs. Plain JVM code, so it can be tested without a phone.
  */
 object Secure {
     const val PAIR = 1

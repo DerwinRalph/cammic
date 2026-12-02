@@ -1,6 +1,7 @@
 package com.networkmic.app
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.log10
 import kotlin.math.max
@@ -8,6 +9,33 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+/**
+ * Keeps peaks under [ceiling]. It turns down at once, for the whole 10 ms frame, when a frame
+ * would go over (a gradual turn-down lets the start of a sudden loud word clip), and comes back
+ * up over about a fifth of a second.
+ */
+class Limiter(private val ceiling: Float = 30000f) {
+    private var gain = 1f
+
+    fun process(x: FloatArray, n: Int) {
+        var peak = 0f
+        for (i in 0 until n) peak = max(peak, abs(x[i]))
+        val needed = if (peak > ceiling) ceiling / peak else 1f
+        val next = min(needed, min(1f, gain * 1.06f))
+        if (next < gain) {
+            for (i in 0 until n) x[i] *= next
+        } else {
+            val step = (next - gain) / n
+            var g = gain
+            for (i in 0 until n) {
+                g += step
+                x[i] *= g
+            }
+        }
+        gain = next
+    }
+}
 
 /** A high shelf (RBJ, slope 1): lifts everything above [freq] by [db]. Works in place. */
 class HighShelf(rate: Int, freq: Float, db: Float) {
@@ -62,11 +90,11 @@ class HighShelf(rate: Int, freq: Float, db: Float) {
  */
 class AutoLevel(
     private val rate: Int = 48000,
-    private val settle: Float = 0.004f,
-    private val rise: Float = 8f,
+    private val settle: Float = 0.012f,
+    private val rise: Float = 15f,
 ) {
     private companion object {
-        const val TARGET = -21f           // RMS of speech
+        const val TARGET = -24f           // RMS of speech, leaving room for a sudden loud word
         const val MAX_GAIN = 30f
         const val MIN_GAIN = -20f
         const val NOISE_CEILING = -46f    // background after gain

@@ -39,12 +39,12 @@ class DistanceSound {
         for (file in File(dir!!).listFiles()!!.filter { it.extension == "pcm" }) {
             val input = ByteBuffer.wrap(file.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
             val out = ByteBuffer.allocate(input.remaining() * 2).order(ByteOrder.LITTLE_ENDIAN)
-            val shelf = HighShelf(48000, 2500f, Processing.DISTANCE.presenceDb)
+            val tone = Processing.DISTANCE.tone.map { (hz, db) -> HighShelf(48000, hz, db) }
             val gain = 10f.pow(Processing.DISTANCE.extraDb / 20f)
             val frame = FloatArray(480)
             while (input.remaining() >= 480) {
                 for (i in 0 until 480) frame[i] = input.get().toFloat()
-                shelf.process(frame, 480)
+                for (t in tone) t.process(frame, 480)
                 for (i in 0 until 480) out.putShort((frame[i] * gain).toInt().coerceIn(-32768, 32767).toShort())
             }
             File(dir, file.nameWithoutExtension + ".distance").writeBytes(out.array().copyOf(out.position()))

@@ -17,18 +17,26 @@ import java.util.concurrent.TimeoutException
  * removes background noise with several mics at once; Distance then makes up for the distance:
  * louder, and a lift above 2.5 kHz, where a far voice loses its clarity.
  */
-enum class Processing(val label: String, val source: Int, val hint: String, val presenceDb: Float, val extraDb: Float) {
+enum class Processing(
+    val label: String,
+    val source: Int,
+    val hint: String,
+    val tone: List<Pair<Float, Float>>,  // high shelves: corner Hz to dB
+    val extraDb: Float,
+) {
     VOICE(
         "Close", MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-        "Noise removal for when the phone is right in front of you.", 0f, 0f,
+        "Noise removal for when the phone is right in front of you.", emptyList(), 0f,
     ),
+    // +4 dB of clarity from 2.5 kHz, eased back above 9 kHz so "s" sounds stay soft
     DISTANCE(
         "Distance", MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-        "The same noise removal, louder and clearer, for a phone on a stand an arm's length or more away.", 6f, 9f,
+        "The same noise removal, louder and clearer, for a phone on a stand an arm's length or more away.",
+        listOf(2500f to 4f, 9000f to -4f), 9f,
     ),
     RAW(
         "Natural", MediaRecorder.AudioSource.UNPROCESSED,
-        "No processing at all, for music or instruments. Keeps every sound in the room.", 0f, 0f,
+        "No processing at all, for music or instruments. Keeps every sound in the room.", emptyList(), 0f,
     );
 
     val callProcessing get() = source == MediaRecorder.AudioSource.VOICE_COMMUNICATION

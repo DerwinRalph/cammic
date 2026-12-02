@@ -480,9 +480,9 @@ class MicService : Service() {
         var mode: Processing? = null
         var inCall = false
         var micKey: String? = null
-        var limiter = 1f      // extra gain reduction currently applied, 0..1
+        val limiter = Limiter(CEILING)
         var auto: AutoLevel? = null
-        var shelf: HighShelf? = null
+        var tone: List<HighShelf> = emptyList()
         val samples = FloatArray(FRAME)
         val gains = FloatArray(FRAME)
         var level = 0f
@@ -511,7 +511,7 @@ class MicService : Service() {
                     mode = wantMode
                     micKey = null
                     auto = null       // a different mic setup has a different level
-                    shelf = if (wantMode.presenceDb != 0f) HighShelf(RATE, 2500f, wantMode.presenceDb) else null
+                    tone = wantMode.tone.map { (hz, db) -> HighShelf(RATE, hz, db) }
                     if (record == null) {
                         Mic.error.value = "Could not open the microphone. Is another app using it?"
                         Thread.sleep(500)
@@ -536,7 +536,7 @@ class MicService : Service() {
                 // Sensitivity, with a limiter so boosting does not turn loud sounds into crackle:
                 // the reduction drops at once when a frame would clip and recovers gradually.
                 for (i in 0 until n) samples[i] = frame[i].toFloat()
-                shelf?.process(samples, n)
+                for (t in tone) t.process(samples, n)
                 if (Mic.autoLevel.value) {
                     (auto ?: AutoLevel(RATE).also { auto = it }).process(samples, n, gains)
                 } else {
@@ -544,24 +544,15 @@ class MicService : Service() {
                     // Distance is quieter: it gets extra gain on top of the sensitivity
                     gains.fill(10f.pow((Mic.gainDb.value + mode!!.extraDb) / 20f))
                 }
-                var peak = 0f
-                for (i in 0 until n) {
-                    samples[i] *= gains[i] * BOOST
-                    peak = maxOf(peak, abs(samples[i]))
-                }
-                val needed = if (peak > CEILING) CEILING / peak else 1f
-                val next = min(needed, min(1f, limiter * 1.06f))
-                val step = (next - limiter) / n
-                var g = limiter
+                for (i in 0 until n) samples[i] *= gains[i] * BOOST
+                limiter.process(samples, n)
                 var outPeak = 0
                 for (i in 0 until n) {
-                    g += step
-                    val v = (samples[i] * g).toInt().coerceIn(-32768, 32767)
+                    val v = samples[i].toInt().coerceIn(-32768, 32767)
                     pcm[2 * i] = v.toByte()
                     pcm[2 * i + 1] = (v shr 8).toByte()
                     outPeak = maxOf(outPeak, abs(v))
                 }
-                limiter = next
 
                 val muted = Mic.muted.value
                 level = maxOf(outPeak / 32768f, level * 0.8f)

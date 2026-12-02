@@ -4,7 +4,7 @@
 //! Packet (TCP record type 2): type, flags (1 = key frame, 2 = HEVC), u64 capture time (us), data.
 
 use crate::decode::{self, Decoder, Frame, Output};
-use crate::gpu::Gpu;
+use crate::gpu::{Gpu, Sideways};
 use crate::webcam::Webcam;
 use fast_image_resize::images::{Image, ImageRef};
 use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
@@ -180,7 +180,22 @@ impl Video {
         let mut delays: Vec<f64> = Vec::new();
         let mut resizer = Resizer::new();
         let mut gpu = match Gpu::new(W as u32, H as u32) {
-            Ok(g) => Some(g),
+            Ok(mut g) => {
+                match calibrate(&mut g, &mut resizer) {
+                    Ok(s) => {
+                        if s != Sideways::default() {
+                            crate::config::log(&format!("graphics driver turns pictures differently: {s:?}"));
+                        }
+                        g.sideways = s;
+                        Some(g)
+                    }
+                    Err(e) => {
+                        // drawing sideways pictures right on this card is not possible: use the CPU
+                        crate::config::log(&format!("no GPU video: {e}"));
+                        None
+                    }
+                }
+            }
             Err(e) => {
                 crate::config::log(&format!("no GPU video: {e}"));
                 None
@@ -443,6 +458,64 @@ fn compose(frame: &Frame, turn: u32, mirror: bool, canvas: &mut [u8], ow: usize,
     }
 }
 
+/// A test picture: a bright block in the top-left corner, a grey one in the top-right.
+fn test_picture(w: usize, h: usize) -> Frame {
+    let mut nv12 = vec![128u8; w * h * 3 / 2];
+    nv12[..w * h].fill(20);
+    for y in 0..h / 4 {
+        for x in 0..w / 4 {
+            nv12[y * w + x] = 235;
+            nv12[y * w + w - 1 - x] = 120;
+        }
+    }
+    Frame { width: w, height: h, nv12 }
+}
+
+/// Brightness (0 dark, 1 grey, 2 bright) near each corner of the picture's place in the frame.
+fn corners(canvas: &[u8], fw: usize, fh: usize, w: usize, h: usize, turn: u32) -> [u8; 4] {
+    let (left, top, tw, th) = fit(w, h, turn, fw, fh);
+    let inset = 8;
+    let level = |x: usize, y: usize| match canvas[y * fw + x] {
+        v if v > 180 => 2,
+        v if v > 70 => 1,
+        _ => 0,
+    };
+    let (r, b) = (left + tw - 1 - inset, top + th - 1 - inset);
+    [level(left + inset, top + inset), level(r, top + inset), level(left + inset, b), level(r, b)]
+}
+
+/// Graphics drivers disagree about which way a quarter turn goes, and whether a mirror comes
+/// before or after it. Finds the settings that make this card draw what the CPU draws.
+fn calibrate(gpu: &mut Gpu, resizer: &mut Resizer) -> Result<Sideways, String> {
+    let (w, h) = (256usize, 128usize);
+    let picture = test_picture(w, h);
+    let texture = gpu.upload(&picture.nv12, w as u32, h as u32).map_err(|e| format!("test picture: {e}"))?;
+    let (mut want, mut got) = (blank(W, H), blank(W, H));
+    let mut matches = |gpu: &mut Gpu, turn: u32, mirror: bool| -> Result<bool, String> {
+        compose(&picture, turn, mirror, &mut want, W, H, resizer);
+        gpu.draw(&texture, 0, w as u32, h as u32, turn, mirror, &mut got).map_err(|e| e.to_string())?;
+        Ok(corners(&want, W, H, w, h, turn) == corners(&got, W, H, w, h, turn))
+    };
+    // Upright and upside down have only one right answer: if those are wrong, use the CPU.
+    for turn in [0, 180] {
+        for mirror in [false, true] {
+            if !matches(gpu, turn, mirror)? {
+                return Err(format!("the graphics card draws turn {turn} mirror {mirror} wrongly"));
+            }
+        }
+    }
+    for swap in [false, true] {
+        for flip_rows in [true, false] {
+            gpu.sideways = Sideways { swap, flip_rows };
+            if matches(gpu, 90, false)? && matches(gpu, 270, false)? && matches(gpu, 90, true)? && matches(gpu, 270, true)? {
+                return Ok(gpu.sideways);
+            }
+        }
+    }
+    gpu.sideways = Sideways::default();
+    Err("the graphics card does not turn pictures the expected way".into())
+}
+
 /// A small RGB JPEG of the canvas for the window (BT.709, limited range).
 fn preview_jpeg(nv12: &[u8], fw: usize, fh: usize) -> Vec<u8> {
     let s = fw / PREVIEW_W; // 3 for 1080p, 6 for 4K
@@ -540,6 +613,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// This card's settings are found, and a wrong setting is told apart from the right one.
+    #[test]
+    fn calibration_finds_the_turn() {
+        let Ok(mut gpu) = Gpu::new(W as u32, H as u32) else {
+            eprintln!("no GPU here; skipped");
+            return;
+        };
+        let mut r = Resizer::new();
+        let found = calibrate(&mut gpu, &mut r).expect("calibrates");
+        eprintln!("this card: {found:?}");
+        let (w, h) = (256usize, 128usize);
+        let p = test_picture(w, h);
+        let tex = gpu.upload(&p.nv12, w as u32, h as u32).unwrap();
+        let (mut a, mut b) = (blank(W, H), blank(W, H));
+        compose(&p, 90, false, &mut a, W, H, &mut r);
+        gpu.sideways = Sideways { swap: !found.swap, ..found };
+        gpu.draw(&tex, 0, w as u32, h as u32, 90, false, &mut b).unwrap();
+        assert_ne!(corners(&a, W, H, w, h, 90), corners(&b, W, H, w, h, 90), "a wrong turn is noticed");
+        gpu.sideways = found;
+        gpu.draw(&tex, 0, w as u32, h as u32, 90, false, &mut b).unwrap();
+        assert_eq!(corners(&a, W, H, w, h, 90), corners(&b, W, H, w, h, 90));
     }
 
     #[test]

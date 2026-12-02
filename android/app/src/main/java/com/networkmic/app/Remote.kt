@@ -16,7 +16,7 @@ object Remote {
     fun settings(context: Context): JSONObject {
         val mode = Cam.mode.value
         val spec = Cam.spec(mode.front)
-        val activeLens = Cam.lenses.value.lastOrNull { it.front == mode.front && Cam.zoom.value >= it.zoom - 0.01f }
+        val activeLens = Cam.activeLens()
         val mic = JSONObject()
             .put("enabled", Mic.enabled.value)
             .put("muted", Mic.muted.value)
@@ -65,7 +65,8 @@ object Remote {
                 .put("ev", Manual.ev.value).put("ev_min", m.evMin).put("ev_max", m.evMax).put("ev_step", m.evStep.toDouble())
                 .put("wb", Manual.whiteBalance.value)
                 .put("wbs", JSONArray(m.whiteBalances.map { JSONObject().put("id", it).put("label", ManualSpec.WHITE_BALANCE_NAMES[it]) }))
-                .put("focus", Manual.focus.value.toDouble()).put("focus_max", m.focusMax.toDouble())
+                .put("focus", Manual.focus.value.toDouble()).put("focus_max", Cam.focusMax().toDouble())
+                .put("focus_any", m.focusMax > 0f)
         }
         return JSONObject().put("t", "settings").put("mic", mic).put("cam", cam)
     }
@@ -108,7 +109,7 @@ object Remote {
             "cam.shutter" -> num()?.let { Manual.setShutter(it.toLong(), Cam.spec(mode.front)?.manual, mode.fps) }
             "cam.ev" -> num()?.let { Manual.setEv(it.toInt(), Cam.spec(mode.front)?.manual) }
             "cam.wb" -> num()?.let { Manual.setWhiteBalance(it.toInt()) }
-            "cam.focus" -> num()?.let { Manual.setFocus(it.toFloat(), Cam.spec(mode.front)?.manual) }
+            "cam.focus" -> num()?.let { Manual.setFocus(it.toFloat(), Cam.focusMax()) }
         }
     }
 }

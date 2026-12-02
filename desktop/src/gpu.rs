@@ -14,7 +14,23 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Media::MediaFoundation::*;
 
 #[allow(dead_code)] // the device is kept alive here; tests also upload through it
+/// How this graphics driver turns a picture a quarter turn. Drivers disagree about the
+/// direction, and about whether a mirror comes before or after the turn, so the video thread
+/// checks once against the CPU drawing (`video::calibrate`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sideways {
+    pub swap: bool,      // the driver's "90" turns the other way
+    pub flip_rows: bool, // a mirror is done by flipping rows (it comes before the turn)
+}
+
+impl Default for Sideways {
+    fn default() -> Self {
+        Sideways { swap: false, flip_rows: true }
+    }
+}
+
 pub struct Gpu {
+    pub sideways: Sideways,
     device: ID3D11Device,
     context: ID3D11DeviceContext,
     video: ID3D11VideoDevice,
@@ -85,7 +101,7 @@ impl Gpu {
             let vcontext2 = context.cast::<ID3D11VideoContext2>().ok();
             let output = texture(&device, out_w, out_h, false)?;
             let staging = texture(&device, out_w, out_h, true)?;
-            Ok(Gpu { device, context, video, vcontext, vcontext2, manager, out_w, out_h, output, staging, proc: None })
+            Ok(Gpu { sideways: Sideways::default(), device, context, video, vcontext, vcontext2, manager, out_w, out_h, output, staging, proc: None })
         }
     }
 
@@ -180,17 +196,21 @@ impl Gpu {
             v.VideoProcessorSetOutputColorSpace(&p, &bt709());
             let black = D3D11_VIDEO_COLOR { Anonymous: D3D11_VIDEO_COLOR_0 { YCbCr: D3D11_VIDEO_COLOR_YCbCrA { Y: 16.0 / 255.0, Cb: 0.5, Cr: 0.5, A: 1.0 } } };
             v.VideoProcessorSetOutputBackgroundColor(&p, true, &black);
+            let swap = self.sideways.swap;
             let rotation = match turn {
+                90 if swap => D3D11_VIDEO_PROCESSOR_ROTATION_270,
                 90 => D3D11_VIDEO_PROCESSOR_ROTATION_90,
                 180 => D3D11_VIDEO_PROCESSOR_ROTATION_180,
+                270 if swap => D3D11_VIDEO_PROCESSOR_ROTATION_90,
                 270 => D3D11_VIDEO_PROCESSOR_ROTATION_270,
                 _ => D3D11_VIDEO_PROCESSOR_ROTATION_IDENTITY,
             };
             v.VideoProcessorSetStreamRotation(&p, 0, turn != 0, rotation);
             if let Some(v2) = &self.vcontext2 {
-                // The mirror is applied before the turn, so a sideways picture flips top to bottom
+                // Where the mirror comes before the turn, a sideways picture flips top to bottom
                 // to end up flipped left to right once turned.
-                v2.VideoProcessorSetStreamMirror(&p, 0, mirror, mirror && !sideways, mirror && sideways);
+                let rows = sideways && self.sideways.flip_rows;
+                v2.VideoProcessorSetStreamMirror(&p, 0, mirror, mirror && !rows, mirror && rows);
             }
             let stream = D3D11_VIDEO_PROCESSOR_STREAM {
                 Enable: BOOL(1),
@@ -218,8 +238,7 @@ impl Gpu {
         Ok(())
     }
 
-    /// For tests: an NV12 texture holding `nv12` (w x h).
-    #[cfg(test)]
+    /// An NV12 texture holding `nv12` (w x h), as the decoder would make it.
     pub fn upload(&self, nv12: &[u8], w: u32, h: u32) -> windows::core::Result<ID3D11Texture2D> {
         let desc = D3D11_TEXTURE2D_DESC {
             Width: w,

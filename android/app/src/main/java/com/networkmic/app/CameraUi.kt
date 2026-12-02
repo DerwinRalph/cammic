@@ -209,13 +209,23 @@ private fun ManualControls(spec: CameraSpec?, mode: VideoMode) {
         }
     }
     if (m.focusMax > 0f) {
-        Chips("Focus") {
-            Chip("Automatic", focus < 0f) { Manual.setFocus(-1f, m) }
-            Chip("Manual", focus >= 0f) { if (focus < 0f) Manual.setFocus(Manual.liveFocus.coerceAtLeast(0f), m) }
-        }
-        if (focus >= 0f) {
-            ResetLabel("Focus at  ${Manual.focusText(focus)}") { Manual.setFocus(-1f, m) }
-            Slider(value = focus, onValueChange = { Manual.setFocus(it, m) }, valueRange = 0f..m.focusMax)
+        Cam.zoom.collectAsState().value // the lens follows the zoom
+        val max = Cam.focusMax()
+        if (max <= 0f) {
+            Chips("Focus") {
+                Text("Not supported for the selected lens", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            Chips("Focus") {
+                Chip("Automatic", focus < 0f) { Manual.setFocus(-1f, max) }
+                Chip("Manual", focus >= 0f) { if (focus < 0f) Manual.setFocus(Manual.liveFocus.coerceIn(0f, max), max) }
+            }
+            if (focus >= 0f) {
+                val shown = focus.coerceAtMost(max)
+                ResetLabel("Focus at  ${Manual.focusText(shown)}") { Manual.setFocus(-1f, max) }
+                Slider(value = shown, onValueChange = { Manual.setFocus(it, max) }, valueRange = 0f..max)
+            }
         }
     }
 }

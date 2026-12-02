@@ -15,7 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.roundToInt
 
 /** A lens button: a camera and the zoom at which the phone switches to that lens. */
-data class Lens(val label: String, val front: Boolean, val zoom: Float)
+/** A lens to pick. [focusMax] is how close it focuses, in diopters (1 / metres); 0 = fixed focus. */
+data class Lens(val label: String, val front: Boolean, val zoom: Float, val focusMax: Float)
 
 /** What one camera can do, as reported by the phone. */
 class CameraSpec(
@@ -96,17 +97,17 @@ object Cam {
 
     fun spec(isFront: Boolean) = if (isFront) front else back
 
+    /** The cameras were read with camera permission. Without it Android hides some details,
+     *  such as how close each lens can focus, so they are read again once it is granted. */
+    private var complete = false
+
     @Synchronized
     fun init(context: Context) {
-        if (prefs != null) return
+        if (prefs != null) return refresh(context)
         val p = context.applicationContext.getSharedPreferences("cam", Context.MODE_PRIVATE)
         prefs = p
         Manual.load(p)
-        try {
-            findCameras(context.getSystemService(CameraManager::class.java))
-        } catch (e: Exception) {
-            Log.w("CamMic", "cannot list cameras", e)
-        }
+        readCameras(context)
         val isFront = (p.getBoolean("front", false) && front != null) || back == null
         mode.value = fit(VideoMode(isFront, p.getInt("height", 1080), p.getInt("fps", 30), p.getBoolean("hevc", false)))
         lowLight.value = p.getBoolean("lowLight", true)
@@ -115,6 +116,28 @@ object Cam {
         mirror.value = p.getBoolean("mirror2", true)
         rotate.value = p.getInt("rotate", ROTATE_AUTO).takeIf { it in listOf(ROTATE_AUTO, 0, 90, 180, 270) } ?: ROTATE_AUTO
         zoom.value = 1f
+    }
+
+    /** Reads the cameras again if they were read before camera permission was granted. */
+    @Synchronized
+    fun refresh(context: Context) {
+        if (complete || prefs == null || !hasPermission(context)) return
+        readCameras(context)
+        mode.value = fit(mode.value)
+    }
+
+    private fun hasPermission(context: Context) =
+        context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun readCameras(context: Context) {
+        complete = hasPermission(context)
+        back = null
+        front = null
+        try {
+            findCameras(context.getSystemService(CameraManager::class.java))
+        } catch (e: Exception) {
+            Log.w("CamMic", "cannot list cameras", e)
+        }
     }
 
     private fun findCameras(manager: CameraManager) {
@@ -142,7 +165,7 @@ object Cam {
             )
             if (isFront) {
                 front = spec
-                found += Lens("Front", true, 1f)
+                found += Lens("Front", true, 1f, spec.manual.focusMax)
             } else {
                 back = spec
                 found += backLenses(manager, c, spec)
@@ -195,20 +218,27 @@ object Cam {
             val w = c[CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE]?.width ?: return null
             return f / w
         }
-        val base = reach(main) ?: return listOf(Lens("1x", false, 1f))
-        val zooms = sortedSetOf(1f)
+        // The combined camera reports one focus range for all its lenses; each lens has its own
+        // (the ultrawide usually cannot focus at all).
+        fun focus(c: CameraCharacteristics) = c[CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE] ?: 0f
+        val base = reach(main) ?: return listOf(Lens("1x", false, 1f, spec.manual.focusMax))
+        val zooms = sortedMapOf(1f to spec.manual.focusMax)
         for (id in main.physicalCameraIds) {
-            val ratio = try {
-                reach(manager.getCameraCharacteristics(id))?.div(base)
+            val c = try {
+                manager.getCameraCharacteristics(id)
             } catch (e: Exception) {
                 null
             } ?: continue
-            if (ratio < 0.9f) zooms += spec.minZoom
-            else if (ratio > 1.3f) zooms += ratio.roundToInt().toFloat().coerceAtMost(spec.maxZoom)
+            val ratio = reach(c)?.div(base) ?: continue
+            when {
+                ratio < 0.9f -> zooms[spec.minZoom] = focus(c)
+                ratio > 1.3f -> zooms[ratio.roundToInt().toFloat().coerceAtMost(spec.maxZoom)] = focus(c)
+                else -> zooms[1f] = focus(c)
+            }
         }
-        return zooms.map { z ->
+        return zooms.map { (z, f) ->
             val shown = if (z == z.roundToInt().toFloat()) "${z.roundToInt()}x" else "%.1fx".format(z)
-            Lens(shown, false, z)
+            Lens(shown, false, z, f)
         }
     }
 
@@ -230,6 +260,12 @@ object Cam {
         mode.value = fit(m)
         save()
     }
+
+    /** The lens in use: the last one whose zoom has been reached. */
+    fun activeLens(): Lens? = lenses.value.lastOrNull { it.front == mode.value.front && zoom.value >= it.zoom - 0.01f }
+
+    /** How close the lens in use can focus, in diopters; 0 = it cannot be focused. */
+    fun focusMax(): Float = activeLens()?.focusMax ?: spec(mode.value.front)?.manual?.focusMax ?: 0f
 
     fun setLens(lens: Lens) {
         zoom.value = lens.zoom

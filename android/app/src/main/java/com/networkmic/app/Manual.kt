@@ -118,8 +118,8 @@ object Manual {
     }
 
     /** Below 0 is automatic focus. */
-    fun setFocus(diopters: Float, spec: ManualSpec?) {
-        focus.value = if (diopters < 0 || spec == null || spec.focusMax <= 0f) -1f else diopters.coerceIn(0f, spec.focusMax)
+    fun setFocus(diopters: Float, max: Float) {
+        focus.value = if (diopters < 0 || max <= 0f) -1f else diopters.coerceIn(0f, max)
         save()
     }
 

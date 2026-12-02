@@ -395,12 +395,16 @@ function renderManual(s, cam) {
   fillOptions($("r-cam-wb"), (cam.wbs || []).map((w) => [w.id, w.label]));
   $("r-cam-wb-row").classList.toggle("hidden", !cam.wbs || cam.wbs.length < 2);
   // focus
+  // focus_max is for the lens in use; focus_any says whether any lens of this camera focuses
   const canFocus = cam.focus_max > 0;
-  const focus = held("cam.focus", cam.focus);
+  const anyFocus = canFocus || cam.focus_any;
+  const focus = Math.min(held("cam.focus", cam.focus), cam.focus_max);
   lastRemote.focusLive = st.focus || 0;
-  $("r-cam-mfocus-row").classList.toggle("hidden", !canFocus);
+  $("r-cam-mfocus-row").classList.toggle("hidden", !anyFocus);
+  $("r-cam-mfocus").disabled = !canFocus;
+  $("r-cam-mfocus-hint").textContent = canFocus ? "Keep focus at a fixed distance" : "Not supported for the selected lens";
   $("r-cam-focusd-row").classList.toggle("hidden", !canFocus || focus < 0);
-  if (document.activeElement !== $("r-cam-mfocus")) $("r-cam-mfocus").checked = focus >= 0;
+  if (document.activeElement !== $("r-cam-mfocus")) $("r-cam-mfocus").checked = canFocus && focus >= 0;
   if (canFocus && focus >= 0 && document.activeElement !== $("r-cam-focusd")) {
     $("r-cam-focusd").value = Math.round((focus / cam.focus_max) * 1000);
     $("r-cam-focusd-value").textContent = focusText(focus);

@@ -225,6 +225,7 @@ class CameraEngine(
 
     @SuppressLint("MissingPermission") // the camera can only be enabled once CAMERA is granted
     private fun start(mode: VideoMode) {
+        Cam.refresh(context)
         val spec = Cam.spec(mode.front) ?: run {
             Cam.error.value = "This phone has no such camera"
             return
@@ -444,10 +445,11 @@ class CameraEngine(
             if (spec.hasTorch) set(CaptureRequest.FLASH_MODE,
                 if (Cam.torch.value) CameraMetadata.FLASH_MODE_TORCH else CameraMetadata.FLASH_MODE_OFF)
             val point = Cam.focusPoint.value
-            if (Manual.focus.value >= 0f && spec.manual.focusMax > 0f) {
+            val focusMax = Cam.focusMax()
+            if (Manual.focus.value >= 0f && focusMax > 0f) {
                 // manual focus: a fixed distance, and taps on the preview do not refocus
                 set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_OFF)
-                set(CaptureRequest.LENS_FOCUS_DISTANCE, Manual.focus.value.coerceIn(0f, spec.manual.focusMax))
+                set(CaptureRequest.LENS_FOCUS_DISTANCE, Manual.focus.value.coerceIn(0f, focusMax))
                 return@apply
             }
             if (point != null || Cam.focusLock.value) set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_AUTO)

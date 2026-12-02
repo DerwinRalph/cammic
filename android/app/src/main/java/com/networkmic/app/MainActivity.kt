@@ -327,6 +327,7 @@ private fun SensitivityCard() {
                 onValueChange = { Mic.setGain(it.roundToInt().toFloat()) },
                 valueRange = Mic.MIN_GAIN_DB..Mic.MAX_GAIN_DB,
                 enabled = !auto,
+                modifier = Modifier.onDoubleTap { if (!Mic.autoLevel.value) Mic.setGain(0f) },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((label, db) in listOf("Low" to -10f, "Normal" to 0f, "High" to 10f, "Boost" to 20f)) {

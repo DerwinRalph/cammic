@@ -165,15 +165,14 @@
     <!-- Camera -->
     <section class="page hidden" id="page-camera">
       <h1>Camera</h1>
-      <div class="preview wide sticky" id="preview-cam">
+      <div class="preview wide" id="preview-cam">
         <img id="preview-cam-img" alt="Camera preview" class="hidden">
         <span id="preview-cam-text">No camera picture yet</span>
         <span class="preview-badge hidden" id="preview-cam-badge"></span>
       </div>
       <div class="tabs" role="tablist" aria-label="Camera settings">
         <button class="tab selected" role="tab" data-tab="video">Video</button>
-        <button class="tab" role="tab" data-tab="exposure">Exposure</button>
-        <button class="tab" role="tab" data-tab="colour">Colour &amp; focus</button>
+        <button class="tab" role="tab" data-tab="manual">Manual</button>
         <button class="tab" role="tab" data-tab="more">More</button>
       </div>
       <div data-needs-phone>
@@ -217,12 +216,7 @@
           </select>
         </div>
         </div>
-        <div class="tab-panel hidden" role="tabpanel" data-panel="exposure">
-        <div class="row">
-          <span class="glyph row-icon" aria-hidden="true">&#xE793;</span>
-          <div class="row-text"><label for="r-cam-low">Low light boost</label><div class="hint">In the dark the frame rate may drop so the picture stays clean instead of grainy</div></div>
-          <input type="checkbox" class="toggle" id="r-cam-low" data-remote="cam.low_light" role="switch">
-        </div>
+        <div class="tab-panel hidden" role="tabpanel" data-panel="manual">
         <div class="row" id="r-cam-manual-row">
           <span class="glyph row-icon" aria-hidden="true">&#xE9E9;</span>
           <div class="row-text"><label for="r-cam-manual">Manual exposure</label><div class="hint" id="r-cam-manual-hint">Set ISO and shutter speed yourself</div></div>
@@ -246,8 +240,6 @@
           <span class="value" id="r-cam-ev-value"></span>
           <input type="range" class="slider" id="r-cam-ev" data-remote="cam.ev" min="0" max="0" step="1">
         </div>
-        </div>
-        <div class="tab-panel hidden" role="tabpanel" data-panel="colour">
         <div class="row" id="r-cam-wb-row">
           <span class="glyph row-icon" aria-hidden="true">&#xE790;</span>
           <div class="row-text"><label for="r-cam-wb">White balance</label><div class="hint" id="r-cam-wb-hint">Fix the colour for the light in the room</div></div>
@@ -264,13 +256,6 @@
           <span class="value" id="r-cam-focusd-value"></span>
           <input type="range" class="slider" id="r-cam-focusd" min="0" max="1000" step="1">
         </div>
-        </div>
-        <div class="tab-panel hidden" role="tabpanel" data-panel="more">
-        <div class="row" id="torch-row">
-          <span class="glyph row-icon" aria-hidden="true">&#xE754;</span>
-          <div class="row-text"><label for="r-cam-torch">Torch</label></div>
-          <input type="checkbox" class="toggle" id="r-cam-torch" data-remote="cam.torch" role="switch">
-        </div>
         <div class="row">
           <span class="glyph row-icon" aria-hidden="true">&#xE72E;</span>
           <div class="row-text"><label for="r-cam-focus">Lock focus</label></div>
@@ -280,6 +265,18 @@
           <span class="glyph row-icon" aria-hidden="true">&#xE706;</span>
           <div class="row-text"><label for="r-cam-exposure">Lock exposure</label></div>
           <input type="checkbox" class="toggle" id="r-cam-exposure" data-remote="cam.exposure_lock" role="switch">
+        </div>
+        </div>
+        <div class="tab-panel hidden" role="tabpanel" data-panel="more">
+        <div class="row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE793;</span>
+          <div class="row-text"><label for="r-cam-low">Low light boost</label><div class="hint">In the dark the frame rate may drop so the picture stays clean instead of grainy</div></div>
+          <input type="checkbox" class="toggle" id="r-cam-low" data-remote="cam.low_light" role="switch">
+        </div>
+        <div class="row" id="torch-row">
+          <span class="glyph row-icon" aria-hidden="true">&#xE754;</span>
+          <div class="row-text"><label for="r-cam-torch">Torch</label></div>
+          <input type="checkbox" class="toggle" id="r-cam-torch" data-remote="cam.torch" role="switch">
         </div>
         <div class="row">
           <span class="glyph row-icon" aria-hidden="true">&#xE8AB;</span>

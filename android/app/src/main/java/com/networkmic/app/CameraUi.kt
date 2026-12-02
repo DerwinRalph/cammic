@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 
 package com.networkmic.app
 
@@ -30,6 +30,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.Tab
+import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,88 +51,109 @@ import kotlin.math.ln
 @Composable
 fun CameraCard() {
     val mode by Cam.mode.collectAsState()
-    val zoom by Cam.zoom.collectAsState()
-    val bitrate by Cam.bitrate.collectAsState()
-    val torch by Cam.torch.collectAsState()
-    val focusLock by Cam.focusLock.collectAsState()
-    val exposureLock by Cam.exposureLock.collectAsState()
-    val mirror by Cam.mirror.collectAsState()
-    val rotate by Cam.rotate.collectAsState()
-    val lowLight by Cam.lowLight.collectAsState()
-    val lenses by Cam.lenses.collectAsState()
     val stats by Cam.stats.collectAsState()
     val hot by Cam.hot.collectAsState()
     val error by Cam.error.collectAsState()
     val spec = Cam.spec(mode.front)
+    var tab by rememberSaveable { mutableIntStateOf(0) }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Preview(mode)
             Text(stats.ifEmpty { "Starting…" }, style = MaterialTheme.typography.bodySmall)
+            Text("Tap the preview to focus. Double-tap a slider to reset it.", style = MaterialTheme.typography.bodySmall)
             if (hot) Text("The phone is hot, so quality is reduced until it cools.", color = MaterialTheme.colorScheme.error)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-
-            Chips("Lens") {
-                // The lens in use is the last one whose zoom has been reached.
-                val active = lenses.lastOrNull { it.front == mode.front && zoom >= it.zoom - 0.01f }
-                for (l in lenses) Chip(l.label, l == active) { Cam.setLens(l) }
+            // the same three groups as on the PC
+            SecondaryTabRow(selectedTabIndex = tab) {
+                for ((i, title) in listOf("Video", "Manual", "More").withIndex())
+                    Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) })
             }
-            if (spec != null && spec.maxZoom > spec.minZoom) {
-                Text("Zoom  %.1fx".format(zoom), style = MaterialTheme.typography.labelLarge)
-                // Even steps feel even: the slider moves the zoom by a constant factor.
-                Slider(
-                    value = ln(zoom.coerceIn(spec.minZoom, spec.maxZoom)),
-                    onValueChange = { Cam.zoom.value = exp(it).coerceIn(spec.minZoom, spec.maxZoom) },
-                    valueRange = ln(spec.minZoom)..ln(spec.maxZoom),
-                )
+            when (tab) {
+                0 -> VideoControls(spec, mode)
+                1 -> ManualControls(spec, mode)
+                else -> MoreControls(spec)
             }
-            Chips("Resolution") {
-                for (h in spec?.heights?.keys.orEmpty().sorted())
-                    Chip(Cam.heightLabel(h), mode.height == h) { Cam.setMode(mode.copy(height = h)) }
-            }
-            Chips("Frame rate") {
-                for (f in listOf(30, 60)) if (f == 30 || spec?.supports(mode.height, f) == true)
-                    Chip("$f fps", mode.fps == f) { Cam.setMode(mode.copy(fps = f)) }
-                Chip("Low light boost", lowLight) { Cam.setLowLight(!lowLight) }
-            }
-            if (lowLight) Text("In the dark the frame rate may drop, so the picture stays clean instead of grainy.",
-                style = MaterialTheme.typography.bodySmall)
-            Chips("Bitrate") {
-                for (b in Cam.BITRATES) Chip(if (b == Cam.AUTO_BITRATE) "Auto" else "$b Mbps", bitrate == b) { Cam.setBitrate(b) }
-            }
-            Chips("Format") {
-                Chip("H.264", !mode.hevc) { Cam.setMode(mode.copy(hevc = false)) }
-                Chip("HEVC", mode.hevc) { Cam.setMode(mode.copy(hevc = true)) }
-            }
-            Chips("Picture") {
-                if (spec?.hasTorch == true) Chip("Torch", torch) { Cam.torch.value = !torch }
-                Chip("Lock focus", focusLock) { Cam.focusLock.value = !focusLock }
-                Chip("Lock exposure", exposureLock) { Cam.exposureLock.value = !exposureLock }
-                Chip("Mirror", mirror) { Cam.setMirror(!mirror) }
-            }
-            Chips("Rotation") {
-                Chip("Auto", rotate == Cam.ROTATE_AUTO) { Cam.setRotate(Cam.ROTATE_AUTO) }
-                for (d in listOf(0, 90, 180, 270)) Chip("$d°", rotate == d) { Cam.setRotate(d) }
-            }
-            ManualControls(spec, mode)
-            Text("Tap the preview to focus.", style = MaterialTheme.typography.bodySmall)
         }
+    }
+}
+
+@Composable
+private fun VideoControls(spec: CameraSpec?, mode: VideoMode) {
+    val zoom by Cam.zoom.collectAsState()
+    val bitrate by Cam.bitrate.collectAsState()
+    val lenses by Cam.lenses.collectAsState()
+    Chips("Lens") {
+        // The lens in use is the last one whose zoom has been reached.
+        val active = lenses.lastOrNull { it.front == mode.front && zoom >= it.zoom - 0.01f }
+        for (l in lenses) Chip(l.label, l == active) { Cam.setLens(l) }
+    }
+    if (spec != null && spec.maxZoom > spec.minZoom) {
+        Text("Zoom  %.1fx".format(zoom), style = MaterialTheme.typography.labelLarge)
+        // Even steps feel even: the slider moves the zoom by a constant factor.
+        Slider(
+            value = ln(zoom.coerceIn(spec.minZoom, spec.maxZoom)),
+            onValueChange = { Cam.zoom.value = exp(it).coerceIn(spec.minZoom, spec.maxZoom) },
+            valueRange = ln(spec.minZoom)..ln(spec.maxZoom),
+            modifier = Modifier.onDoubleTap { Cam.zoom.value = 1f.coerceIn(spec.minZoom, spec.maxZoom) },
+        )
+    }
+    Chips("Resolution") {
+        for (h in spec?.heights?.keys.orEmpty().sorted())
+            Chip(Cam.heightLabel(h), mode.height == h) { Cam.setMode(mode.copy(height = h)) }
+    }
+    Chips("Frame rate") {
+        for (f in listOf(30, 60)) if (f == 30 || spec?.supports(mode.height, f) == true)
+            Chip("$f fps", mode.fps == f) { Cam.setMode(mode.copy(fps = f)) }
+    }
+    Chips("Bitrate") {
+        for (b in Cam.BITRATES) Chip(if (b == Cam.AUTO_BITRATE) "Auto" else "$b Mbps", bitrate == b) { Cam.setBitrate(b) }
+    }
+    Chips("Format") {
+        Chip("H.264", !mode.hevc) { Cam.setMode(mode.copy(hevc = false)) }
+        Chip("HEVC", mode.hevc) { Cam.setMode(mode.copy(hevc = true)) }
+    }
+}
+
+@Composable
+private fun MoreControls(spec: CameraSpec?) {
+    val torch by Cam.torch.collectAsState()
+    val mirror by Cam.mirror.collectAsState()
+    val rotate by Cam.rotate.collectAsState()
+    val lowLight by Cam.lowLight.collectAsState()
+    Chips("Picture") {
+        Chip("Low light boost", lowLight) { Cam.setLowLight(!lowLight) }
+        if (spec?.hasTorch == true) Chip("Torch", torch) { Cam.torch.value = !torch }
+        Chip("Mirror", mirror) { Cam.setMirror(!mirror) }
+    }
+    if (lowLight) Text("In the dark the frame rate may drop, so the picture stays clean instead of grainy.",
+        style = MaterialTheme.typography.bodySmall)
+    Chips("Rotation") {
+        Chip("Auto", rotate == Cam.ROTATE_AUTO) { Cam.setRotate(Cam.ROTATE_AUTO) }
+        for (d in listOf(0, 90, 180, 270)) Chip("$d°", rotate == d) { Cam.setRotate(d) }
     }
 }
 
 /** A slider that moves by a constant factor per step, for ISO and shutter speed. */
 @Composable
-private fun LogSlider(value: Double, min: Double, max: Double, enabled: Boolean, onChange: (Double) -> Unit) {
+private fun LogSlider(value: Double, min: Double, max: Double, enabled: Boolean, reset: () -> Unit, onChange: (Double) -> Unit) {
     Slider(
         value = ln(value.coerceIn(min, max)).toFloat(),
         onValueChange = { onChange(exp(it.toDouble())) },
         valueRange = ln(min).toFloat()..ln(max).toFloat(),
         enabled = enabled,
+        modifier = Modifier.onDoubleTap(reset),
     )
 }
 
 @Composable
 private fun ManualControls(spec: CameraSpec?, mode: VideoMode) {
+    val focusLock by Cam.focusLock.collectAsState()
+    val exposureLock by Cam.exposureLock.collectAsState()
+    Chips("Locks") {
+        Chip("Lock focus", focusLock) { Cam.focusLock.value = !focusLock }
+        Chip("Lock exposure", exposureLock) { Cam.exposureLock.value = !exposureLock }
+    }
     val m = spec?.manual ?: return
     val on by Manual.on.collectAsState()
     val iso by Manual.iso.collectAsState()
@@ -143,10 +169,11 @@ private fun ManualControls(spec: CameraSpec?, mode: VideoMode) {
         }
         if (on) {
             Text("ISO  $iso", style = MaterialTheme.typography.labelLarge)
-            LogSlider(iso.toDouble(), m.isoMin.toDouble(), m.isoMax.toDouble(), true) { Manual.setIso(it.toInt(), m) }
+            LogSlider(iso.toDouble(), m.isoMin.toDouble(), m.isoMax.toDouble(), true, { Manual.setIso(400, m) }) { Manual.setIso(it.toInt(), m) }
             val longest = minOf(m.shutterMax, 1_000_000_000L / mode.fps)
             Text("Shutter  ${Manual.shutterText(shutter)}", style = MaterialTheme.typography.labelLarge)
-            LogSlider(shutter.toDouble(), m.shutterMin.toDouble(), longest.toDouble(), true) { Manual.setShutter(it.toLong(), m, mode.fps) }
+            LogSlider(shutter.toDouble(), m.shutterMin.toDouble(), longest.toDouble(), true,
+                { Manual.setShutter(1_000_000_000L / (2 * mode.fps), m, mode.fps) }) { Manual.setShutter(it.toLong(), m, mode.fps) }
         }
     }
     if (!on && m.evMax > m.evMin) {
@@ -156,6 +183,7 @@ private fun ManualControls(spec: CameraSpec?, mode: VideoMode) {
             onValueChange = { Manual.setEv(Math.round(it), m) },
             valueRange = m.evMin.toFloat()..m.evMax.toFloat(),
             steps = (m.evMax - m.evMin - 1).coerceAtLeast(0),
+            modifier = Modifier.onDoubleTap { Manual.setEv(0, m) },
         )
     }
     if (m.whiteBalances.size > 1) {
@@ -170,7 +198,8 @@ private fun ManualControls(spec: CameraSpec?, mode: VideoMode) {
         }
         if (focus >= 0f) {
             Text("Focus at  ${Manual.focusText(focus)}", style = MaterialTheme.typography.labelLarge)
-            Slider(value = focus, onValueChange = { Manual.setFocus(it, m) }, valueRange = 0f..m.focusMax)
+            Slider(value = focus, onValueChange = { Manual.setFocus(it, m) }, valueRange = 0f..m.focusMax,
+                modifier = Modifier.onDoubleTap { Manual.setFocus(-1f, m) })
         }
     }
 }

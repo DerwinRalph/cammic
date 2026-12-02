@@ -187,9 +187,6 @@ h2 { font-size: 14px; font-weight: 600; margin: 24px 0 8px; }
 .preview.wide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
 [data-needs-phone].off { opacity: 0.45; pointer-events: none; }
 
-/* the camera picture stays in view while settings are changed */
-.preview.wide.sticky { position: sticky; top: 0; z-index: 2; box-shadow: 0 0 0 12px var(--bg); }
-
 /* tabs (Windows 11 selector bar) */
 .tabs { display: flex; gap: 4px; margin: 20px 0 10px; border-bottom: 1px solid var(--card-stroke); }
 .tab { position: relative; height: 36px; padding: 0 14px; border: 0; background: transparent; color: var(--text-2);

@@ -34,7 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.Tab
-import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,13 +63,19 @@ fun CameraCard() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Preview(mode)
             Text(stats.ifEmpty { "Starting…" }, style = MaterialTheme.typography.bodySmall)
-            Text("Tap the preview to focus. Double-tap a slider to reset it.", style = MaterialTheme.typography.bodySmall)
+            Text("Tap the preview to focus. Double-tap a setting's name to reset it.", style = MaterialTheme.typography.bodySmall)
             if (hot) Text("The phone is hot, so quality is reduced until it cools.", color = MaterialTheme.colorScheme.error)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             // the same three groups as on the PC
-            SecondaryTabRow(selectedTabIndex = tab) {
-                for ((i, title) in listOf("Video", "Manual", "More").withIndex())
-                    Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) })
+            val groups = listOf("Video", "Manual", "More")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                for ((i, title) in groups.withIndex())
+                    SegmentedButton(
+                        selected = tab == i,
+                        onClick = { tab = i },
+                        shape = SegmentedButtonDefaults.itemShape(i, groups.size),
+                        icon = {},
+                    ) { Text(title) }
             }
             when (tab) {
                 0 -> VideoControls(spec, mode)
@@ -89,13 +97,12 @@ private fun VideoControls(spec: CameraSpec?, mode: VideoMode) {
         for (l in lenses) Chip(l.label, l == active) { Cam.setLens(l) }
     }
     if (spec != null && spec.maxZoom > spec.minZoom) {
-        Text("Zoom  %.1fx".format(zoom), style = MaterialTheme.typography.labelLarge)
+        ResetLabel("Zoom  %.1fx".format(zoom)) { Cam.zoom.value = 1f.coerceIn(spec.minZoom, spec.maxZoom) }
         // Even steps feel even: the slider moves the zoom by a constant factor.
         Slider(
             value = ln(zoom.coerceIn(spec.minZoom, spec.maxZoom)),
             onValueChange = { Cam.zoom.value = exp(it).coerceIn(spec.minZoom, spec.maxZoom) },
             valueRange = ln(spec.minZoom)..ln(spec.maxZoom),
-            modifier = Modifier.onDoubleTap { Cam.zoom.value = 1f.coerceIn(spec.minZoom, spec.maxZoom) },
         )
     }
     Chips("Resolution") {
@@ -134,15 +141,27 @@ private fun MoreControls(spec: CameraSpec?) {
     }
 }
 
+/** A slider's name and value; a double tap anywhere on the line puts the setting back. */
+@Composable
+fun ResetLabel(text: String, reset: () -> Unit) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(reset) { detectTapGestures(onDoubleTap = { reset() }) }
+            .padding(vertical = 6.dp),
+    )
+}
+
 /** A slider that moves by a constant factor per step, for ISO and shutter speed. */
 @Composable
-private fun LogSlider(value: Double, min: Double, max: Double, enabled: Boolean, reset: () -> Unit, onChange: (Double) -> Unit) {
+private fun LogSlider(value: Double, min: Double, max: Double, enabled: Boolean, onChange: (Double) -> Unit) {
     Slider(
         value = ln(value.coerceIn(min, max)).toFloat(),
         onValueChange = { onChange(exp(it.toDouble())) },
         valueRange = ln(min).toFloat()..ln(max).toFloat(),
         enabled = enabled,
-        modifier = Modifier.onDoubleTap(reset),
     )
 }
 
@@ -168,22 +187,20 @@ private fun ManualControls(spec: CameraSpec?, mode: VideoMode) {
             Chip("Manual", on) { Manual.setOn(true) }
         }
         if (on) {
-            Text("ISO  $iso", style = MaterialTheme.typography.labelLarge)
-            LogSlider(iso.toDouble(), m.isoMin.toDouble(), m.isoMax.toDouble(), true, { Manual.setIso(400, m) }) { Manual.setIso(it.toInt(), m) }
+            ResetLabel("ISO  $iso") { Manual.setIso(400, m) }
+            LogSlider(iso.toDouble(), m.isoMin.toDouble(), m.isoMax.toDouble(), true) { Manual.setIso(it.toInt(), m) }
             val longest = minOf(m.shutterMax, 1_000_000_000L / mode.fps)
-            Text("Shutter  ${Manual.shutterText(shutter)}", style = MaterialTheme.typography.labelLarge)
-            LogSlider(shutter.toDouble(), m.shutterMin.toDouble(), longest.toDouble(), true,
-                { Manual.setShutter(1_000_000_000L / (2 * mode.fps), m, mode.fps) }) { Manual.setShutter(it.toLong(), m, mode.fps) }
+            ResetLabel("Shutter  ${Manual.shutterText(shutter)}") { Manual.setShutter(1_000_000_000L / (2 * mode.fps), m, mode.fps) }
+            LogSlider(shutter.toDouble(), m.shutterMin.toDouble(), longest.toDouble(), true) { Manual.setShutter(it.toLong(), m, mode.fps) }
         }
     }
     if (!on && m.evMax > m.evMin) {
-        Text("Brightness  %+.1f EV".format(ev * m.evStep), style = MaterialTheme.typography.labelLarge)
+        ResetLabel("Brightness  %+.1f EV".format(ev * m.evStep)) { Manual.setEv(0, m) }
         Slider(
             value = ev.toFloat(),
             onValueChange = { Manual.setEv(Math.round(it), m) },
             valueRange = m.evMin.toFloat()..m.evMax.toFloat(),
             steps = (m.evMax - m.evMin - 1).coerceAtLeast(0),
-            modifier = Modifier.onDoubleTap { Manual.setEv(0, m) },
         )
     }
     if (m.whiteBalances.size > 1) {
@@ -197,9 +214,8 @@ private fun ManualControls(spec: CameraSpec?, mode: VideoMode) {
             Chip("Manual", focus >= 0f) { if (focus < 0f) Manual.setFocus(Manual.liveFocus.coerceAtLeast(0f), m) }
         }
         if (focus >= 0f) {
-            Text("Focus at  ${Manual.focusText(focus)}", style = MaterialTheme.typography.labelLarge)
-            Slider(value = focus, onValueChange = { Manual.setFocus(it, m) }, valueRange = 0f..m.focusMax,
-                modifier = Modifier.onDoubleTap { Manual.setFocus(-1f, m) })
+            ResetLabel("Focus at  ${Manual.focusText(focus)}") { Manual.setFocus(-1f, m) }
+            Slider(value = focus, onValueChange = { Manual.setFocus(it, m) }, valueRange = 0f..m.focusMax)
         }
     }
 }

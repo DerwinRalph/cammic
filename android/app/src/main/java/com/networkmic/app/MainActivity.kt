@@ -68,6 +68,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -305,7 +307,14 @@ private fun SensitivityCard() {
     val autoGain by Mic.autoGain.collectAsState()
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // a double tap on this line puts the sensitivity back to 0 dB
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) { detectTapGestures(onDoubleTap = { if (!Mic.autoLevel.value) Mic.setGain(0f) }) }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text("Sensitivity", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 // with Auto level on, the slider shows the gain it has chosen
                 val shown = (if (auto) autoGain else gain).roundToInt()
@@ -327,7 +336,6 @@ private fun SensitivityCard() {
                 onValueChange = { Mic.setGain(it.roundToInt().toFloat()) },
                 valueRange = Mic.MIN_GAIN_DB..Mic.MAX_GAIN_DB,
                 enabled = !auto,
-                modifier = Modifier.onDoubleTap { if (!Mic.autoLevel.value) Mic.setGain(0f) },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((label, db) in listOf("Low" to -10f, "Normal" to 0f, "High" to 10f, "Boost" to 20f)) {

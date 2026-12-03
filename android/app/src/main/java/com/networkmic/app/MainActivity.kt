@@ -429,26 +429,6 @@ private fun ProcessingCard() {
             }
             Spacer(Modifier.height(4.dp))
             Text(processing.hint, style = MaterialTheme.typography.bodySmall)
-            if (processing.callProcessing) {
-                val callMode by Mic.callMode.collectAsState()
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .toggleable(value = callMode, role = Role.Switch, onValueChange = { Mic.setCallMode(it) })
-                        .padding(top = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Act like a phone call")
-                        Text(
-                            "May be needed for One UI's Mic mode. Other apps' media gets much quieter while the mic is on.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Switch(checked = callMode, onCheckedChange = null)
-                }
-            }
         }
     }
 }

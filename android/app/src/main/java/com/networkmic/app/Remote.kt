@@ -31,7 +31,6 @@ object Remote {
             .put("mics", JSONArray((listOf(MicOption(Mic.AUTO, "Automatic")) + Mic.mics(context)).map {
                 JSONObject().put("key", it.key).put("label", it.label)
             }))
-            .put("call_mode", Mic.callMode.value)
         val cam = JSONObject()
             .put("enabled", Cam.enabled.value)
             .put("permission", context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -83,7 +82,6 @@ object Remote {
             "mic.auto_level" -> (v as? Boolean)?.let { Mic.setAutoLevel(it) }
             "mic.gain_db" -> num()?.let { Mic.setGain(it.toFloat().coerceIn(Mic.MIN_GAIN_DB, Mic.MAX_GAIN_DB)) }
             "mic.mic" -> (v as? String)?.let { k -> if (k == Mic.AUTO || Mic.mics(context).any { it.key == k }) Mic.setMic(k) }
-            "mic.call_mode" -> (v as? Boolean)?.let { Mic.setCallMode(it) }
             "cam.enabled" -> (v as? Boolean)?.let { on ->
                 if (!on) Cam.enabled.value = false
                 else if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) Cam.enabled.value = true

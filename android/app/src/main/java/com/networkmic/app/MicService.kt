@@ -14,7 +14,6 @@ import android.os.BatteryManager
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.AudioRecord
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -170,7 +169,7 @@ class MicService : Service() {
             Manual.on, Manual.iso, Manual.shutter, Manual.ev, Manual.whiteBalance, Manual.focus)) scope.launch { change.drop(1).collect { engine.update() } }
         for (change in listOf(Cam.mirror, Cam.hot, Cam.live)) scope.launch { change.drop(1).collect { sendInfo() } }
         if (Cam.enabled.value) engine.update()
-        val watched = listOf(Mic.enabled, Mic.muted, Mic.processing, Mic.autoLevel, Mic.gainDb, Mic.micKey, Mic.callMode,
+        val watched = listOf(Mic.enabled, Mic.muted, Mic.processing, Mic.autoLevel, Mic.gainDb, Mic.micKey,
             Cam.enabled, Cam.error, Cam.mode, Cam.zoom, Cam.bitrate, Cam.torch, Cam.focusLock, Cam.exposureLock,
             Cam.mirror, Cam.rotate, Cam.lowLight, Cam.lenses,
             Manual.on, Manual.iso, Manual.shutter, Manual.ev, Manual.whiteBalance, Manual.focus)
@@ -487,13 +486,11 @@ class MicService : Service() {
 
     private fun audioLoop(sock: DatagramSocket) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-        val audioManager = getSystemService(AudioManager::class.java)
         val frame = ShortArray(FRAME)
         val pcm = ByteArray(FRAME * 2)
         val packet = ByteArray(FRAME * 2 + 64)
         var record: AudioRecord? = null
         var mode: Processing? = null
-        var inCall = false
         var micKey: String? = null
         val limiter = Limiter(CEILING)
         var auto: AutoLevel? = null
@@ -508,21 +505,13 @@ class MicService : Service() {
                 if (!Mic.enabled.value || !has(Manifest.permission.RECORD_AUDIO)) {
                     record?.release()
                     record = null
-                    if (inCall) audioManager.mode = AudioManager.MODE_NORMAL
-                    inCall = false
                     Mic.level.value = 0f
                     Thread.sleep(100)
                     continue
                 }
                 val wantMode = Mic.processing.value
-                val wantCall = wantMode.callProcessing && Mic.callMode.value
-                if (record == null || mode != wantMode || inCall != wantCall) {
+                if (record == null || mode != wantMode) {
                     record?.release()
-                    // Call mode affects the whole phone: it turns other apps' media right down, so
-                    // it is only used when asked for (One UI may need it to offer its Mic mode tile).
-                    if (inCall != wantCall) audioManager.mode =
-                        if (wantCall) AudioManager.MODE_IN_COMMUNICATION else AudioManager.MODE_NORMAL
-                    inCall = wantCall
                     record = openRecord(wantMode)
                     mode = wantMode
                     micKey = null
@@ -589,7 +578,6 @@ class MicService : Service() {
             }
         } finally {
             record?.release()
-            if (inCall) audioManager.mode = AudioManager.MODE_NORMAL
         }
     }
 }

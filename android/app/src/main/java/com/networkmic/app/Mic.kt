@@ -35,7 +35,6 @@ enum class Processing(
         "No processing at all, for music or instruments. Keeps every sound in the room.", emptyList(), 0f,
     );
 
-    val callProcessing get() = source == MediaRecorder.AudioSource.VOICE_COMMUNICATION
 }
 
 /** A PC asking to pair. The user compares [code] with the one on the PC. */
@@ -69,7 +68,6 @@ object Mic {
 
     val gainDb = MutableStateFlow(0f)
     val autoLevel = MutableStateFlow(false)
-    val callMode = MutableStateFlow(false)
     val micKey = MutableStateFlow(AUTO)
     val processing = MutableStateFlow(Processing.CLEAN)
     /** While Auto level is on: the gain it has chosen, in dB, for the sensitivity sliders to show. */
@@ -87,7 +85,6 @@ object Mic {
         prefs = p
         gainDb.value = p.getFloat("gainDb", 0f).coerceIn(MIN_GAIN_DB, MAX_GAIN_DB)
         autoLevel.value = p.getBoolean("autoLevel", false)
-        callMode.value = p.getBoolean("callMode", false)
         enabled.value = p.getBoolean("enabled", true)
         micKey.value = p.getString("micKey", AUTO) ?: AUTO
         processing.value = if (p.getString("processing", null) == Processing.RAW.name) Processing.RAW else Processing.CLEAN
@@ -115,11 +112,6 @@ object Mic {
     fun setEnabled(on: Boolean) {
         enabled.value = on
         prefs?.edit()?.putBoolean("enabled", on)?.apply()
-    }
-
-    fun setCallMode(on: Boolean) {
-        callMode.value = on
-        prefs?.edit()?.putBoolean("callMode", on)?.apply()
     }
 
     fun setMic(key: String) {
